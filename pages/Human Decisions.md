@@ -29,3 +29,13 @@
     - **Decision**: Agent prompts moved to `.claude/agents/*.md` for transparency
     - **Decision**: This log file (`Human Decisions.md`) created for intervention tracking
     - **Evidence for [[H3 — Logseq Traceability]]**: Traceability requires logging the interesting events (human corrections), not just happy paths
+  - **Entry 5** — Memory Architecture: Logs = Memory #decision/architecture
+    stage:: all
+    date:: 2026-02-05
+    - **Insight**: MEMORY.md and Logseq pages were duplicating information
+    - **Decision**: MEMORY.md symlinked to `pages/Session Memory.md` — Logseq is the graph, MEMORY.md is the index into it
+    - **Decision**: `/clear-check` improvement deferred to after S7 retro (`irc-a2x`)
+    - **Decision**: `/pipeline` skill deferred to after S7 retro (`irc-50l`)
+    - **Decision**: Both skills will be GLOBAL (not project-local)
+    - **Rationale**: Let real experience (first full iteration) inform the skill design, not speculation
+    - **Evidence for [[H3 — Logseq Traceability]]**: Single source of truth > multiple synced copies

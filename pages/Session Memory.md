@@ -1,0 +1,1 @@
+/Users/d_surchis/.claude/projects/-Users-d-surchis-work-mad-irc/memory/MEMORY.md
