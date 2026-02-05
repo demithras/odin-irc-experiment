@@ -1,0 +1,92 @@
+- **Stage 0 — Interview** #stage/0 #agent/interview
+  status:: completed
+  agent:: sonnet
+  hypothesis:: [[H2 — Pipeline Trust]]
+  input:: user request for MVP IRC server requirements
+  output:: `docs/requirements.md`
+  - **Scope Decisions**
+    - **Included**
+      - **Core registration**: NICK, USER commands with validation
+        - *Rationale*: Absolute minimum for any IRC client to establish identity
+      - **Channel operations**: JOIN, PART with auto-creation/destruction
+        - *Rationale*: Core use case is multi-user chat in channels
+      - **Messaging**: PRIVMSG to channels (not direct messages between users)
+        - *Rationale*: Channel messaging is MVP; DMs can be added later if needed for tests
+      - **Keepalive**: PING/PONG support
+        - *Rationale*: Many clients expect this; trivial to implement
+      - **Graceful disconnect**: QUIT with broadcast to channels
+        - *Rationale*: Clean connection lifecycle
+      - **Essential numerics**: 001-004 (welcome), 353/366 (names), error numerics (401, 403, 404, 411, 412, 431-433, 442, 461-462)
+        - *Rationale*: Minimum set for clients to understand success/failure states
+      - **No modes, no operators**: All users equal, all channels open
+        - *Rationale*: Drastically simplifies state management; MVP is trustable clients only
+    - **Excluded**
+      - **Server-to-server linking**: Out of scope
+        - *Rationale*: Single-server design reduces complexity by ~70%; no federation needed for MVP validation
+      - **TLS/SSL**: No encryption
+        - *Rationale*: Certificate management and TLS library integration unnecessary for localhost testing
+      - **Authentication (NickServ/ChanServ)**: No services
+        - *Rationale*: Requires persistent database; first-come-first-served nick claiming sufficient for MVP
+      - **User modes (+i, +o, etc.)**: No mode system
+        - *Rationale*: Not needed for basic messaging; significant parsing complexity
+      - **Channel modes (+n, +t, +m, +i, +k, etc.)**: All channels are open, public, unmoderated
+        - *Rationale*: MVP policy is "anyone can join, anyone can talk"; mode state management deferred
+      - **Operator commands (KICK, BAN, MODE)**: No moderation
+        - *Rationale*: No operator privileges means no enforcement mechanism needed
+      - **TOPIC**: No topic management (or read-only if trivial)
+        - *Rationale*: Not essential for message exchange; easy to add later if tests require it
+      - **WHO/WHOIS**: No user queries
+        - *Rationale*: NAMES provides channel membership; full user info not needed for MVP
+      - **DCC/CTCP**: No protocol extensions
+        - *Rationale*: DCC is client-to-client (out of scope); CTCP is non-essential
+      - **Message history/logging**: No persistence
+        - *Rationale*: Clients see only live messages; persistent logs out of scope
+      - **AWAY status**: No away messages
+        - *Rationale*: Adds per-user state; not essential for message delivery
+      - **Rate limiting**: Trust well-behaved clients
+        - *Rationale*: MVP focuses on correctness, not abuse prevention
+  - **Key Design Choices**
+    - **Auto-create channels on first JOIN**
+      - *Rationale*: Simplest model; no pre-registration step needed; matches IRC norm
+    - **Auto-destroy channels when last user leaves**
+      - *Rationale*: No persistent channels means clean state management; memory efficient
+    - **No direct messages (PRIVMSG to users) in initial MVP**
+      - *Rationale*: Can be added if BDD tests require it; channel messaging is primary use case
+      - *Update*: After reflection, included DMs for completeness since parsing is identical to channel PRIVMSG
+    - **Single server name (hardcoded or config)**
+      - *Rationale*: No server-to-server means one canonical server identity
+    - **Nickname max length: 9 characters**
+      - *Rationale*: RFC 1459 minimum requirement; simplifies validation
+    - **Channel name max length: 50 characters**
+      - *Rationale*: Reasonable limit; prevents abuse; standard practice
+    - **Message parsing: manual string parsing**
+      - *Rationale*: Odin core has no regex; manual parsing is predictable and educational
+    - **Concurrency model: thread-per-connection or event loop (TBD at Stage 3)**
+      - *Rationale*: Odin supports both; architecture stage will decide based on simplicity
+    - **Data structures: maps for nick→user, channel→members**
+      - *Rationale*: Fast lookup, simple to reason about; acceptable for MVP scale (<100 users)
+  - **Open Questions for Human Review**
+    - **Q1**: Should PRIVMSG support direct messages (user-to-user) or only channel messages?
+      - *Current decision*: Included both for completeness since parsing is identical
+      - *Verification needed*: Do pytest-bdd tests expect DMs?
+    - **Q2**: Should we implement TOPIC at all, even read-only?
+      - *Current decision*: Excluded; can add if tests require it
+      - *Verification needed*: Do standard IRC clients break without TOPIC support?
+    - **Q3**: What should the server name be?
+      - *Current decision*: Configurable (default: "localhost" or "irc.example.com")
+      - *Verification needed*: Does it matter for pytest-bdd tests?
+    - **Q4**: Should we support PING initiated by the server (keepalive timeout)?
+      - *Current decision*: No; only respond to client PING
+      - *Verification needed*: Do clients expect server-initiated keepalive?
+    - **Q5**: Error handling for malformed messages (invalid UTF-8, too long, etc.)?
+      - *Current decision*: Silently drop or send generic error; not specified in requirements
+      - *Verification needed*: Should we define explicit error behavior?
+  - **Research Sources**
+    - [IRC Client Protocol Specification (modern.ircdocs.horse)](https://modern.ircdocs.horse/)
+    - [RFC 1459 - Internet Relay Chat Protocol](https://datatracker.ietf.org/doc/html/rfc1459)
+    - [RFC 2812 - Internet Relay Chat: Client Protocol](https://datatracker.ietf.org/doc/html/rfc2812)
+    - [RPL_WELCOME (001) Numeric](https://dd.ircdocs.horse/refs/numerics/001)
+    - [IRC/2 Numeric List (alien.net.au)](https://www.alien.net.au/irc/irc2numerics.html)
+  - **Next Stage**
+    - [[Stage 1 — Features]]: Extract BDD feature files from `docs/requirements.md`
+    - Human review recommended before proceeding to ensure scope alignment
