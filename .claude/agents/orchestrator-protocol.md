@@ -92,9 +92,28 @@ Every entry should be a timestamped Logseq outliner block, nested under the sess
 - **Immediately** when human intervenes (log the decision)
 - **At session end** (log session close)
 
+## Git Commit Per Stage — REQUIRED
+
+After closing each stage bead, the orchestrator MUST create a git commit:
+
+1. Stage all files created/modified by the agent
+2. Commit with message format:
+```
+<Feature>: Complete S<N> <Stage Name>
+
+<1-2 line summary of what was accomplished>
+
+Bead: <bead-id>
+Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>
+```
+3. Log the commit hash in the journal
+
+This ensures each stage is a recoverable checkpoint. If a later stage breaks things, we can revert to the last known-good commit.
+
 ## Verification Checklist
 
 Before closing any bead, verify:
 1. Agent log file exists (linked from journal as `[[log reference]]`)
 2. Agent Logseq page exists (linked from journal as `[[Stage N — Type: Feature]]`)
 3. Journal entry covers the full delegation→verification cycle
+4. Git commit created for this stage's work

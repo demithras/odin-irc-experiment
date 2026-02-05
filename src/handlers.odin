@@ -11,6 +11,14 @@ handle_nick :: proc(server: ^Server, client: ^Client, message: ^Message) {
 		return
 	}
 
+	// NICK must have exactly 1 parameter (no spaces allowed)
+	if len(message.params) > 1 {
+		// Spaces in nickname - treat as erroneous
+		// Reconstruct the full attempted nickname for error message
+		send_err_erroneusnickname(server, client, message.params[0])
+		return
+	}
+
 	nickname := message.params[0]
 
 	// Validate nickname format
@@ -57,6 +65,15 @@ test_handle_nick :: proc(t: ^testing.T) {
 	defer delete(msg2.params)
 	handle_nick(&server, &client2, &msg2)
 	testing.expect(t, client2.registration == .Registered, "Should complete registration")
+
+	// Test NICK with spaces (multi-param) - should be treated as erroneous
+	client3: Client
+	client3.registration = .Unregistered
+	msg3, _ := message_parse("NICK nick with spaces\r\n")
+	defer delete(msg3.params)
+	handle_nick(&server, &client3, &msg3)
+	testing.expect(t, client3.nickname == "", "Nickname should not be set for multi-param NICK")
+	testing.expect(t, client3.registration == .Unregistered, "Should remain Unregistered for erroneous nickname")
 }
 
 // handle_user processes the USER command
