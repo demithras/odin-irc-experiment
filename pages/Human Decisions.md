@@ -39,3 +39,13 @@
     - **Decision**: Both skills will be GLOBAL (not project-local)
     - **Rationale**: Let real experience (first full iteration) inform the skill design, not speculation
     - **Evidence for [[H3 — Logseq Traceability]]**: Single source of truth > multiple synced copies
+  - **Entry 6** — S2 Traceability Gap: Agent Didn't Create Logs #decision/process
+    stage:: 2
+    date:: 2026-02-05
+    - **Found**: S2 agent completed TDD cycles but created no persistent log files
+    - **Impact**: Exact RED failure tracebacks and GREEN diffs lost — reconstructed from summary only
+    - **Root cause**: Agent protocol said "passed back to orchestrator" — lossy handoff
+    - **Decision**: Agent protocol must be updated to require file creation directly
+    - **Decision**: Orchestrator must verify log artifacts exist before closing beads
+    - **See**: [[Stage 2 — Traceability Gap]]
+    - **Evidence for [[H3 — Logseq Traceability]]**: Traceability requires explicit artifact creation, not implicit handoffs

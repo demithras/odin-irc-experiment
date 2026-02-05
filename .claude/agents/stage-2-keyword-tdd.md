@@ -30,8 +30,23 @@ For EACH method needed by the feature's step definitions:
 - If code can be simplified, do it
 - Run tests again to confirm still GREEN
 
-### 4. Log the cycle
-- Record RED→GREEN→REFACTOR in the TDD log (passed back to orchestrator)
+### 4. Log the cycle — PERSISTENT FILE REQUIRED
+- Append RED→GREEN→REFACTOR to `logs/s2-tdd-<feature>.md` (create if needed)
+- Include the FULL pytest output for both RED and GREEN runs (copy verbatim)
+- Format each cycle as a Logseq-compatible outline block:
+```
+- **Cycle N**: `method_name()` #tdd/cycle
+  - **RED** — `test_name`
+    ```
+    <full pytest output showing FAIL>
+    ```
+  - **GREEN** — implemented `method_name()`
+    ```
+    <full pytest output showing PASS>
+    ```
+  - **REFACTOR** — <description or "none">
+```
+- **DO NOT** defer logging to the orchestrator — create the file yourself
 
 ## After all methods are implemented:
 
@@ -45,9 +60,19 @@ For EACH method needed by the feature's step definitions:
 - `tests/steps/conftest.py` — re-export fixtures
 - `tests/steps/common_steps.py` — shared steps across features
 
+### Create Logseq page
+- Create `pages/Stage 2 — Keyword TDD: <Feature>.md` with:
+  - Status, agent, hypothesis, input/output properties
+  - Summary of cycles, tests, files
+  - Links to `logs/s2-tdd-<feature>.md` for full cycle details
+  - Draft protocol contract
+  - Follow the Logseq outliner format used in existing `pages/Stage *.md` files
+
 ### Final verification
 - Run ALL unit tests: `.venv/bin/python -m pytest tests/unit/ -v`
 - All must pass
+- Verify `logs/s2-tdd-<feature>.md` exists and has all cycles logged
+- Verify `pages/Stage 2 — Keyword TDD: <Feature>.md` exists
 
 ## Output Format
 

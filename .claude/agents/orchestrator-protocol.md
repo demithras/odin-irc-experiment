@@ -1,0 +1,100 @@
+# Orchestrator Protocol — Logseq Journal
+
+## Rule
+
+The orchestrator (Opus) MUST append to the Logseq journal (`journals/YYYY_MM_DD.md`) for every significant action. This is append-only — never delete or rewrite entries.
+
+## Session Identity
+
+Each session MUST have a unique ID for traceability. At session start:
+
+1. Generate a session ID: `SES-YYYYMMDD-NN` (NN = sequential number for that day, starting at 01)
+2. Open the journal entry with a session header block:
+```
+- **Session [[SES-YYYYMMDD-NN]]** started HH:MM #session
+  session-id:: SES-YYYYMMDD-NN
+  model:: opus/sonnet/etc
+  - <all session entries nested under this block>
+```
+3. ALL entries for this session are **children** of the session header block (indented one level deeper)
+4. At session end, append a close entry under the same session block:
+```
+  - HH:MM — Session closed
+    - Beads touched: [[bead-1]], [[bead-2]]
+    - Artifacts created: [[page-1]], [[page-2]]
+```
+
+This ensures multiple sessions on the same day are visually and structurally separated in the journal. The `[[SES-YYYYMMDD-NN]]` wikilink becomes a Logseq page that aggregates all references to that session.
+
+## What to Log
+
+Every entry should be a timestamped Logseq outliner block, nested under the session header. Log these events:
+
+### Agent Delegation
+```
+- HH:MM — Delegated <stage> to <model> via `Task()`
+  - Agent: [[<agent-name>]]
+  - Feature: [[<feature-name>]] (<N> scenarios)
+  - Prompt summary: <1-line description of what was asked>
+```
+
+### Agent Completion
+```
+- HH:MM — Agent returned: <summary of results>
+  - Artifacts created:
+    - [[<logseq-page>]] — <description>
+    - [[<log-file-reference>]] — <description>
+  - ⚠️ Missing artifacts: <list> (if any)
+```
+
+### Verification
+```
+- HH:MM — Orchestrator verified:
+  - `<command>` → <result>
+  - `<command>` → <result>
+```
+
+### Bead Updates
+```
+- HH:MM — Bead update: `bd <command>` [[<bead-id>]] — <reason>
+```
+
+### Human Decisions
+```
+- HH:MM — **Human**: <what the human said/decided>
+  - **Action**: <what was done in response>
+  - Logged in [[Human Decisions]] (Entry N)
+```
+
+### Errors / Gaps
+```
+- HH:MM — ⚠️ **Gap found**: <description>
+  - Root cause: <analysis>
+  - Fix: <what was done>
+  - See [[<gap-page>]] for details
+```
+
+## Format Rules
+
+- Use `- ` prefix for Logseq outliner compatibility
+- Timestamps in HH:MM (24h, local time)
+- Use `**bold**` for human actions and warnings
+- **Use `[[Page Name]]` wikilinks** for ALL references to pages, agents, features, beads — NOT backtick code format
+- Only use backticks for literal commands (`bd close`, `pytest`, etc.)
+- Use `⚠️` for problems/gaps, no emoji otherwise
+- One journal file per calendar day: `journals/YYYY_MM_DD.md`
+
+## When to Write
+
+- **Before** delegating to an agent (log what you're about to do)
+- **After** an agent returns (log what it produced)
+- **After** verification (log pass/fail)
+- **Immediately** when human intervenes (log the decision)
+- **At session end** (log session close)
+
+## Verification Checklist
+
+Before closing any bead, verify:
+1. Agent log file exists (linked from journal as `[[log reference]]`)
+2. Agent Logseq page exists (linked from journal as `[[Stage N — Type: Feature]]`)
+3. Journal entry covers the full delegation→verification cycle

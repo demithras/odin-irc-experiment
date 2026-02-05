@@ -33,3 +33,32 @@ For each proc in the skeleton:
 - `src/*.odin` with filled proc bodies + `@(test)` tests
 - All `@(test)` must pass
 - Server binary must build: `odin build src/ -out:irc-server`
+
+## Persistent Logging — REQUIRED
+
+You MUST create these files (do NOT defer to the orchestrator):
+
+### 1. TDD cycle log: `logs/s5-tdd-<feature>.md`
+For each proc's RED→GREEN→REFACTOR cycle, log:
+```
+- **Cycle N**: `proc_name()` #tdd/cycle
+  - **RED** — `test_name`
+    ```
+    <full `odin test` output showing FAIL>
+    ```
+  - **GREEN** — implemented `proc_name()`
+    ```
+    <full `odin test` output showing PASS>
+    ```
+  - **REFACTOR** — <description or "none">
+```
+Include verbatim test runner output — do NOT summarize.
+
+### 2. Logseq page: `pages/Stage 5 — Implementation: <Feature>.md`
+- Status, agent, hypothesis, input/output properties
+- Summary of cycles, procs implemented, tests passing
+- Links to `logs/s5-tdd-<feature>.md` for full cycle details
+- Build verification result
+- Follow the Logseq outliner format used in existing `pages/Stage *.md` files
+
+### 3. Verify artifacts exist before completing

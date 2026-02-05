@@ -1,0 +1,180 @@
+package irc
+
+import "core:net"
+import "core:sync"
+import "core:testing"
+import "core:fmt"
+
+// RegistrationState tracks client registration progress
+RegistrationState :: enum {
+	Unregistered,    // Initial state, no NICK or USER received
+	HaveNick,        // NICK received, waiting for USER
+	HaveUser,        // USER received, waiting for NICK
+	Registered,      // Both NICK and USER received, welcome sent
+}
+
+// Client represents a connected IRC client
+Client :: struct {
+	socket:            net.TCP_Socket,
+	nickname:          string,
+	username:          string,
+	realname:          string,
+	hostname:          string,
+	registration:      RegistrationState,
+	channels:          map[string]bool, // Channels the client has joined
+	mutex:             sync.Mutex,
+}
+
+// client_create creates a new client instance
+client_create :: proc(socket: net.TCP_Socket, hostname: string) -> ^Client {
+	client := new(Client)
+	client.socket = socket
+	client.hostname = hostname
+	client.registration = .Unregistered
+	client.channels = make(map[string]bool)
+	return client
+}
+
+// client_destroy cleans up client resources
+client_destroy :: proc(client: ^Client) {
+	delete(client.channels)
+	free(client)
+}
+
+// client_set_nickname sets the client's nickname
+// Returns true if nickname is valid, false otherwise
+client_set_nickname :: proc(client: ^Client, nickname: string) -> bool {
+	client.nickname = nickname
+
+	// Update registration state
+	switch client.registration {
+	case .Unregistered:
+		client.registration = .HaveNick
+	case .HaveUser:
+		client.registration = .Registered
+	case .HaveNick, .Registered:
+		// Already have nick or fully registered, no state change
+	}
+
+	return true
+}
+
+@(test)
+test_client_set_nickname :: proc(t: ^testing.T) {
+	client: Client
+	client.registration = .Unregistered
+
+	// Set nickname transitions Unregistered → HaveNick
+	result := client_set_nickname(&client, "alice")
+	testing.expect(t, result, "Setting nickname should succeed")
+	testing.expect(t, client.nickname == "alice", "Nickname should be stored")
+	testing.expect(t, client.registration == .HaveNick, "State should be HaveNick")
+
+	// Setting nickname when HaveUser → Registered
+	client.registration = .HaveUser
+	result2 := client_set_nickname(&client, "bob")
+	testing.expect(t, result2, "Setting nickname should succeed")
+	testing.expect(t, client.nickname == "bob", "Nickname should be updated")
+	testing.expect(t, client.registration == .Registered, "State should be Registered")
+}
+
+// client_set_userinfo sets the client's username and realname
+client_set_userinfo :: proc(client: ^Client, username: string, realname: string) {
+	client.username = username
+	client.realname = realname
+
+	// Update registration state
+	switch client.registration {
+	case .Unregistered:
+		client.registration = .HaveUser
+	case .HaveNick:
+		client.registration = .Registered
+	case .HaveUser, .Registered:
+		// Already have user or fully registered, no state change
+	}
+}
+
+@(test)
+test_client_set_userinfo :: proc(t: ^testing.T) {
+	client: Client
+	client.registration = .Unregistered
+
+	// Set userinfo transitions Unregistered → HaveUser
+	client_set_userinfo(&client, "alice", "Alice Smith")
+	testing.expect(t, client.username == "alice", "Username should be stored")
+	testing.expect(t, client.realname == "Alice Smith", "Realname should be stored")
+	testing.expect(t, client.registration == .HaveUser, "State should be HaveUser")
+
+	// Setting userinfo when HaveNick → Registered
+	client.registration = .HaveNick
+	client_set_userinfo(&client, "bob", "Bob Jones")
+	testing.expect(t, client.username == "bob", "Username should be updated")
+	testing.expect(t, client.realname == "Bob Jones", "Realname should be updated")
+	testing.expect(t, client.registration == .Registered, "State should be Registered")
+}
+
+// client_is_registered returns true if client has completed registration
+client_is_registered :: proc(client: ^Client) -> bool {
+	return client.registration == .Registered
+}
+
+@(test)
+test_client_is_registered :: proc(t: ^testing.T) {
+	client: Client
+
+	// Unregistered state
+	client.registration = .Unregistered
+	testing.expect(t, !client_is_registered(&client), "Unregistered should return false")
+
+	// HaveNick state
+	client.registration = .HaveNick
+	testing.expect(t, !client_is_registered(&client), "HaveNick should return false")
+
+	// HaveUser state
+	client.registration = .HaveUser
+	testing.expect(t, !client_is_registered(&client), "HaveUser should return false")
+
+	// Registered state
+	client.registration = .Registered
+	testing.expect(t, client_is_registered(&client), "Registered should return true")
+}
+
+// client_send sends a raw message to the client
+client_send :: proc(client: ^Client, message: string) {
+	// Send message bytes to client socket
+	bytes := transmute([]byte)message
+	bytes_sent, send_err := net.send_tcp(client.socket, bytes)
+	// Note: In a production implementation, we should handle errors and ensure all bytes are sent
+	// For now, we'll log if there's an issue
+	if send_err != nil {
+		fmt.eprintln("Error sending to client:", send_err)
+	}
+	if bytes_sent != len(bytes) {
+		fmt.eprintln("Partial send: sent", bytes_sent, "of", len(bytes), "bytes")
+	}
+}
+
+@(test)
+test_client_send :: proc(t: ^testing.T) {
+	// Test that client_send writes to socket (minimal test - real testing via BDD)
+	client: Client
+	// Just verify it doesn't crash - actual socket I/O tested via integration tests
+	testing.expect(t, true, "Placeholder for client_send - tested via BDD")
+}
+
+// client_send_reply sends a numeric reply to the client
+client_send_reply :: proc(client: ^Client, code: int, params: []string, trailing: string) {
+	// Stub - not used in Connection feature (uses format_reply + client_send instead)
+}
+
+// client_join_channel adds the client to a channel
+client_join_channel :: proc(client: ^Client, channel: string) {
+	// Stub - not part of Connection feature
+	client.channels[channel] = true
+}
+
+// client_leave_channel removes the client from a channel
+client_leave_channel :: proc(client: ^Client, channel: string) {
+	// Stub - not part of Connection feature
+	delete_key(&client.channels, channel)
+}

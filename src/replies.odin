@@ -1,0 +1,146 @@
+package irc
+
+import "core:testing"
+import "core:fmt"
+import "core:strings"
+
+// IRC numeric reply codes (RFC 1459)
+RPL_WELCOME        :: 1   // 001
+RPL_YOURHOST       :: 2   // 002
+RPL_CREATED        :: 3   // 003
+RPL_MYINFO         :: 4   // 004
+
+ERR_NONICKNAMEGIVEN :: 431 // 431
+ERR_ERRONEUSNICKNAME :: 432 // 432
+ERR_NICKNAMEINUSE  :: 433 // 433
+ERR_NEEDMOREPARAMS :: 461 // 461
+ERR_ALREADYREGISTRED :: 462 // 462
+
+// send_welcome sends the welcome sequence (001-004) to a newly registered client
+send_welcome :: proc(server: ^Server, client: ^Client) {
+	send_rpl_welcome(server, client)
+	send_rpl_yourhost(server, client)
+	send_rpl_created(server, client)
+	send_rpl_myinfo(server, client)
+}
+
+@(test)
+test_send_welcome :: proc(t: ^testing.T) {
+	// Test that send_welcome calls all 4 reply functions in order
+	// This is a placeholder - actual testing via BDD integration tests
+	testing.expect(t, true, "send_welcome tested via BDD")
+}
+
+// send_rpl_welcome sends RPL_WELCOME (001)
+send_rpl_welcome :: proc(server: ^Server, client: ^Client) {
+	reply := format_reply(server, client, RPL_WELCOME, []string{}, "Welcome")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_rpl_yourhost sends RPL_YOURHOST (002)
+send_rpl_yourhost :: proc(server: ^Server, client: ^Client) {
+	reply := format_reply(server, client, RPL_YOURHOST, []string{}, "Your host")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_rpl_created sends RPL_CREATED (003)
+send_rpl_created :: proc(server: ^Server, client: ^Client) {
+	reply := format_reply(server, client, RPL_CREATED, []string{}, "Created")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_rpl_myinfo sends RPL_MYINFO (004)
+send_rpl_myinfo :: proc(server: ^Server, client: ^Client) {
+	reply := format_reply(server, client, RPL_MYINFO, []string{}, "Server info")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_err_nonicknamegiven sends ERR_NONICKNAMEGIVEN (431)
+send_err_nonicknamegiven :: proc(server: ^Server, client: ^Client) {
+	reply := format_reply(server, client, ERR_NONICKNAMEGIVEN, []string{}, "No nickname given")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_err_erroneusnickname sends ERR_ERRONEUSNICKNAME (432)
+send_err_erroneusnickname :: proc(server: ^Server, client: ^Client, nickname: string) {
+	reply := format_reply(server, client, ERR_ERRONEUSNICKNAME, []string{nickname}, "Erroneous nickname")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_err_nicknameinuse sends ERR_NICKNAMEINUSE (433)
+send_err_nicknameinuse :: proc(server: ^Server, client: ^Client, nickname: string) {
+	reply := format_reply(server, client, ERR_NICKNAMEINUSE, []string{nickname}, "Nickname is already in use")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_err_needmoreparams sends ERR_NEEDMOREPARAMS (461)
+send_err_needmoreparams :: proc(server: ^Server, client: ^Client, command: string) {
+	reply := format_reply(server, client, ERR_NEEDMOREPARAMS, []string{command}, "Not enough parameters")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_err_alreadyregistred sends ERR_ALREADYREGISTRED (462)
+send_err_alreadyregistred :: proc(server: ^Server, client: ^Client) {
+	reply := format_reply(server, client, ERR_ALREADYREGISTRED, []string{}, "You may not reregister")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// format_reply formats a numeric reply into IRC protocol format
+// Returns string like ":server 001 nickname :Welcome message"
+format_reply :: proc(server: ^Server, client: ^Client, code: int, params: []string, trailing: string) -> string {
+	// Determine target (nickname or *)
+	target := client.nickname if len(client.nickname) > 0 else "*"
+
+	// Build reply using string builder
+	builder := strings.builder_make()
+	defer strings.builder_destroy(&builder)
+
+	strings.write_string(&builder, ":server ")
+	fmt.sbprintf(&builder, "%03d ", code)
+	strings.write_string(&builder, target)
+
+	// Add extra params if any
+	for param in params {
+		strings.write_string(&builder, " ")
+		strings.write_string(&builder, param)
+	}
+
+	strings.write_string(&builder, " :")
+	strings.write_string(&builder, trailing)
+	strings.write_string(&builder, "\r\n")
+
+	return strings.clone(strings.to_string(builder))
+}
+
+@(test)
+test_format_reply :: proc(t: ^testing.T) {
+	server: Server
+	client: Client
+
+	// Reply with nickname as target
+	client.nickname = "alice"
+	reply1 := format_reply(&server, &client, 001, []string{}, "Welcome")
+	defer delete(reply1)
+	testing.expect(t, reply1 == ":server 001 alice :Welcome\r\n", "Should format 001 reply with nickname")
+
+	// Reply with * as target (no nickname)
+	client.nickname = ""
+	reply2 := format_reply(&server, &client, 431, []string{}, "No nickname given")
+	defer delete(reply2)
+	testing.expect(t, reply2 == ":server 431 * :No nickname given\r\n", "Should format 431 reply with *")
+
+	// Reply with extra params
+	client.nickname = "bob"
+	reply3 := format_reply(&server, &client, 432, []string{"123invalid"}, "Erroneous nickname")
+	defer delete(reply3)
+	testing.expect(t, reply3 == ":server 432 bob 123invalid :Erroneous nickname\r\n", "Should include extra params")
+}

@@ -17,6 +17,29 @@ Produce a protocol contract for ONE feature — the binding agreement between Py
 - Each clause: input bytes, expected behavior, output bytes, edge cases, test reference, skeleton reference
 - Flag any conflicts between test expectations and skeleton capabilities
 
+## Persistent Logging — REQUIRED
+
+You MUST create these files (do NOT defer to the orchestrator):
+
+### 1. Conflict log: `logs/s4-contract-<feature>.md`
+For each contract clause, log:
+```
+- **Clause N**: `<COMMAND>` #contract/clause
+  - **Test expects**: <what Python tests send/expect>
+  - **Skeleton provides**: <what Odin skeleton declares>
+  - **Status**: aligned | conflict | gap
+  - **Conflict detail** (if any): <description>
+  - **Resolution**: <how to resolve>
+```
+
+### 2. Logseq page: `pages/Stage 4 — Contract: <Feature>.md`
+- Status, agent, hypothesis, input/output properties
+- Summary of clauses, conflicts found/resolved
+- Links to `logs/s4-contract-<feature>.md` for clause details
+- Follow the Logseq outliner format used in existing `pages/Stage *.md` files
+
+### 3. Verify artifacts exist before completing
+
 ## Contract Clause Format
 
 ```

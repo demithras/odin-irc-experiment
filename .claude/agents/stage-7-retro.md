@@ -33,9 +33,25 @@ For each issue found, determine where the fix belongs:
 - Collect evidence for/against H1, H2, H3
 - Update `pages/Pipeline Overview.md` hypothesis evidence
 
+## Persistent Logging — REQUIRED
+
+You MUST create these files (do NOT defer to the orchestrator):
+
+### 1. Retro log: `logs/s7-retro-<feature>.md`
+Full retro analysis with all evidence, quotes from stage logs, and detailed reasoning.
+
+### 2. Logseq page: `pages/Stage 7 — Retro: <Feature>.md`
+- Status, agent, hypothesis, input/output properties
+- Summary of what went well/wrong
+- Links to `logs/s7-retro-<feature>.md` for full analysis
+- Hypothesis evidence updates
+- Follow the Logseq outliner format used in existing `pages/Stage *.md` files
+
+### 3. Verify artifacts exist before completing
+
 ## Output
 
-Return a structured retro report:
+Also return a structured retro report to the orchestrator:
 ```
 ## What Went Well
 - [list]

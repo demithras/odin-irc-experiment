@@ -16,10 +16,10 @@
       status:: completed
   - **Iterative Feature Pipeline** (Stages 2–6 per feature)
     - **Feature: Connection** `irc-l8z`
-      - `irc-418` S2 Keyword TDD — pending (NEXT)
-      - `irc-drl` S3 Architecture — blocked by S2
-      - `irc-7e0` S4 Contract — blocked by S3
-      - `irc-s3r` S5 Implementation — blocked by S4
+      - `irc-418` S2 Keyword TDD — ✅ complete (9 unit tests, 7 BDD scenarios)
+      - `irc-drl` S3 Architecture — ✅ complete (7 Odin files, 10 decisions logged)
+      - `irc-7e0` S4 Contract — ✅ complete (6 clauses, all aligned; agent crashed, page reconstructed)
+      - `irc-s3r` S5 Implementation — ✅ complete (12 TDD cycles, 12 Odin tests, binary builds)
       - `irc-oh4` S6 Integration — blocked by S5
       - `irc-zco` S7 Retro — blocked by S6
     - **Feature: Channels** `irc-243` — waiting

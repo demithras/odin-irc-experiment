@@ -18,6 +18,34 @@ Run the full BDD suite for ONE feature against the real Odin server.
 3. Run: `.venv/bin/python -m pytest tests/ -v -k <feature>`
 4. Report results
 
+## Persistent Logging — REQUIRED
+
+You MUST create these files (do NOT defer to the orchestrator):
+
+### 1. Integration log: `logs/s6-integration-<feature>.md`
+Log each BDD scenario run:
+```
+- **Scenario N**: `<scenario name>` #integration/scenario
+  - **Status**: PASS | FAIL
+  - **Full pytest output**:
+    ```
+    <verbatim pytest output for this scenario>
+    ```
+  - **Failure analysis** (if FAIL):
+    - Root cause: <description>
+    - Fix location: Odin code | Python test | contract mismatch
+    - Proposed fix: <description>
+```
+Include the full `pytest -v` output at the end.
+
+### 2. Logseq page: `pages/Stage 6 — Integration: <Feature>.md`
+- Status, agent, hypothesis, input/output properties
+- Scenario pass/fail summary table
+- Links to `logs/s6-integration-<feature>.md` for full output
+- Follow the Logseq outliner format used in existing `pages/Stage *.md` files
+
+### 3. Verify artifacts exist before completing
+
 ## On Failure
 
 - Analyze which scenario failed and why
