@@ -97,15 +97,14 @@ Every entry should be a timestamped Logseq outliner block, nested under the sess
 After closing each stage bead, the orchestrator MUST create a git commit:
 
 1. Stage all files created/modified by the agent
-2. Commit with message format:
+2. Commit with message format (use multiple `-m` flags, NOT HEREDOC):
+```bash
+git commit -m "<Feature>: Complete S<N> <Stage Name>" \
+           -m "<1-2 line summary of what was accomplished>" \
+           -m "Bead: <bead-id>" \
+           -m "Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>"
 ```
-<Feature>: Complete S<N> <Stage Name>
-
-<1-2 line summary of what was accomplished>
-
-Bead: <bead-id>
-Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>
-```
+Note: Do NOT use HEREDOC (`<<'EOF'`) syntax — sandbox doesn't support it. Use simple `-m` strings.
 3. Log the commit hash in the journal
 
 This ensures each stage is a recoverable checkpoint. If a later stage breaks things, we can revert to the last known-good commit.

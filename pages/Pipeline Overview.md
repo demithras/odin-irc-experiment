@@ -4,11 +4,11 @@
   hypotheses:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
   - **Hypotheses Under Test**
     - [[H1 — Idiomatic Odin]]: Agentic architecture → good code in unfamiliar language
-      evidence:: pending
+      evidence:: **POSITIVE** — S3 produced 10 well-reasoned decisions with proper Odin idioms (enum state machine, O(1) map, two-level mutex); S5 caught memory leaks and fixed with idiomatic `defer` cleanup; no human corrections needed in architecture or implementation
     - [[H2 — Pipeline Trust]]: Full BDD→TDD pipeline → trustable to AI agents
-      evidence:: Stage 1 checkpoint caught Gherkin bug; Stage 2 killed for non-strict TDD
+      evidence:: **MIXED** — Stage 1 checkpoint caught Gherkin bug; Stage 2 killed for non-strict TDD; S4 zero conflicts; S5 strict TDD for 12 cycles; BUT S6 modified Odin without unit test, no git commits until human intervened; **trust requires explicit enforcement**, not just good intentions
     - [[H3 — Logseq Traceability]]: Agents → meaningful Logseq traceability graph
-      evidence:: Human interventions initially not logged — fixed with [[Human Decisions]] log
+      evidence:: **POSITIVE WITH CONSTRAINTS** — S4 agent crash: persistent logs survived, ephemeral returns would not have; [[Human Decisions]] captured all 6 interventions; BUT S2 traceability gap shows **agents must write persistent files directly**, not return ephemeral text
   - **Completed Stages (All Features)**
     - [[Stage 0 — Interview]] #stage/0
       status:: completed
@@ -20,8 +20,8 @@
       - `irc-drl` S3 Architecture — ✅ complete (7 Odin files, 10 decisions logged)
       - `irc-7e0` S4 Contract — ✅ complete (6 clauses, all aligned; agent crashed, page reconstructed)
       - `irc-s3r` S5 Implementation — ✅ complete (12 TDD cycles, 12 Odin tests, binary builds)
-      - `irc-oh4` S6 Integration — blocked by S5
-      - `irc-zco` S7 Retro — blocked by S6
+      - `irc-oh4` S6 Integration — ✅ complete (7/7 scenarios pass, 1 bug fix applied)
+      - `irc-zco` S7 Retro — ✅ complete (analysis done, improvements applied)
     - **Feature: Channels** `irc-243` — waiting
     - **Feature: Messaging** `irc-97w` — waiting
     - **Feature: Keepalive** `irc-b9h` — waiting

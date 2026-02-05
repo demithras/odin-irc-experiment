@@ -50,4 +50,32 @@ Include the full `pytest -v` output at the end.
 
 - Analyze which scenario failed and why
 - Determine if fix is needed in Odin code or Python test expectations
-- Propose fix (do not apply without human approval)
+- **Do NOT modify `src/` files** — report findings only
+
+## Rules for Odin Bugs Found in Integration
+
+If a scenario fails due to missing/broken Odin logic:
+
+1. **Report the failure** with:
+   - Scenario name and expected behavior
+   - Root cause analysis (what Odin proc is missing/wrong)
+   - Integration test output showing failure
+
+2. **Propose the Odin fix**:
+   - Which file and proc needs changes
+   - What the change should be
+   - What unit test should be added
+
+3. **Wait for human decision**:
+   - Human may approve pragmatic fix (apply immediately + add unit test)
+   - Human may reject and revert to S5 for full TDD cycle
+
+## Pragmatic Fix Protocol (if human approves)
+
+If directed to apply a pragmatic fix:
+
+1. Apply minimal Odin code change to `src/<file>.odin`
+2. Add Odin unit test with `@(test)` attribute to verify the fix
+3. Run `odin test src/` to confirm unit tests pass
+4. Re-run integration test to confirm scenario passes
+5. Log the TDD violation in your report and integration log

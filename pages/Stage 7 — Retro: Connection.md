@@ -1,0 +1,62 @@
+- **Stage 7 — Retro: Connection** #stage/7 #agent/retro
+  status:: completed
+  agent:: opus
+  hypothesis:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
+  input:: [[Stage 3 — Architecture: Connection]], [[Stage 4 — Contract: Connection]], [[Stage 5 — Implementation: Connection]], [[Stage 6 — Integration: Connection]], [[Human Decisions]], agent definitions, [[orchestrator-protocol]]
+  output:: [[logs/s7-retro-connection]], updated agent files, [[.claude/CLAUDE.md]] (created), hypothesis evidence
+  bead:: [[irc-zco]]
+  - **Summary**
+    - First full feature iteration (S2→S6) through BDD→TDD pipeline
+    - 5 things went well, 5 things went wrong (analyzed with root causes)
+    - Applied 4 targeted improvements to agent files and protocols
+    - Updated hypothesis evidence for [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
+  - **What Went Well** #retro/wins
+    - S3 Architecture — clean first pass, 10 well-reasoned decisions, idiomatic Odin patterns
+    - S4 Contract — 6 clauses all aligned, zero conflicts; artifacts survived agent crash
+    - S5 Implementation — strict RED→GREEN→REFACTOR for all 12 cycles, caught memory leaks
+    - S6 Integration — 6 of 7 scenarios passed first try
+    - Traceability artifacts — persistent log files and Logseq pages created consistently
+  - **What Went Wrong** #retro/issues
+    - **S2 traceability gap** — agent returned ephemeral text instead of creating log files
+      - Root cause: prompt said "passed back to orchestrator" (lossy handoff)
+      - Fix: updated [[stage-2-keyword-tdd]] to require file creation directly
+    - **S6 TDD violation** — agent modified `src/handlers.odin` without Odin unit test
+      - Root cause: [[stage-6-integration]] didn't explicitly forbid Odin modifications
+      - Fix: updated agent with "Do NOT modify `src/` files" rule
+    - **S6 pytest-bdd complexity** — step definitions fragile, simple pytest clearer
+      - Root cause: pytest-bdd layer adds complexity without clear benefit at integration time
+      - Decision: defer tooling evaluation to next iteration
+    - **No git commits per stage** — all S2-S5 work uncommitted until human intervened
+      - Root cause: [[orchestrator-protocol]] had no "Git Commit Per Stage" section
+      - Fix: added explicit git commit requirement to protocol
+    - **HEREDOC sandbox failure** — tried to use HEREDOC for multi-line commit messages
+      - Root cause: sandbox doesn't support complex shell constructs
+      - Fix: clarified in protocol to use `-m` flags, not HEREDOC
+  - **Improvements Applied** #retro/fixes
+    - **Updated [[stage-2-keyword-tdd]]** — added "Persistent Logging — REQUIRED" section
+    - **Updated [[stage-6-integration]]** — added "Do NOT modify `src/` files" rule with pragmatic fix protocol
+    - **Created [[.claude/CLAUDE.md]]** — project-level rules for S6 integration (pragmatic fix + unit test)
+    - **Updated [[orchestrator-protocol]]** — clarified HEREDOC constraint, git commit per stage
+  - **Hypothesis Evidence** #retro/hypotheses
+    - [[H1 — Idiomatic Odin]]: **POSITIVE** *(model)*
+      - S3 produced 10 well-reasoned decisions with proper Odin idioms (enum state machine, O(1) nickname map, two-level mutex)
+      - S5 caught memory leaks via Odin test runner and fixed with idiomatic `defer` cleanup
+      - No human corrections needed in S3/S5 architecture or implementation
+    - [[H2 — Pipeline Trust]]: **MIXED** *(model)*
+      - Positive: S1 checkpoint caught Gherkin bug, S5 strict TDD for 12 cycles, S4 zero conflicts
+      - Negative: S2 killed for non-strict TDD, S6 modified Odin without unit test, no git commits until human intervened
+      - **Trust requires explicit enforcement** (protocol updates), not just good intentions
+    - [[H3 — Logseq Traceability]]: **POSITIVE WITH CONSTRAINTS** *(model)*
+      - S4 agent crash: persistent logs survived, ephemeral returns would not have
+      - [[Human Decisions]] log captured all 6 interventions with context
+      - S2 traceability gap shows **agents must write persistent files directly**, not return ephemeral text
+  - **Recommendations for Next Iteration** #retro/next
+    - Verify artifacts EARLY — check `logs/` and `pages/` files exist immediately after agent returns
+    - Git commit IMMEDIATELY after each stage — don't wait for human to notice
+    - S6 read-only for Odin — any Odin bugs get pragmatic fix + unit test with explicit TDD violation acknowledgment
+    - Consider simpler integration tests — evaluate pytest-bdd vs contract + simple pytest
+    - Continue agent crash resilience — write critical artifacts first, summary pages last
+  - **Next Stage**
+    - [[Stage 2 — Keyword TDD: Channels]] — begin Channels feature iteration
+  - **Detail Log**
+    - Full analysis: [[logs/s7-retro-connection]]
