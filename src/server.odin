@@ -6,6 +6,7 @@ import "core:time"
 import "core:testing"
 import "core:fmt"
 import "core:thread"
+import "core:strings"
 
 // Server represents the IRC server instance
 Server :: struct {
@@ -47,6 +48,11 @@ server_destroy :: proc(server: ^Server) {
 		net.close(socket)
 	}
 	delete(server.clients)
+
+	// Free all cloned nickname keys
+	for key in server.nicknames {
+		delete(key)
+	}
 	delete(server.nicknames)
 
 	// Destroy all channels
@@ -120,30 +126,58 @@ server_handle_client :: proc(server: ^Server, socket: net.TCP_Socket) {
 	server.clients[socket] = client
 	sync.mutex_unlock(&server.clients_mutex)
 
+	// Persistent buffer to accumulate data across recv calls
+	persistent_buffer: [dynamic]byte
+	defer delete(persistent_buffer)
+
 	// Read loop
-	buffer: [512]byte
+	recv_buffer: [512]byte
 	for {
-		bytes_read, recv_err := net.recv_tcp(socket, buffer[:])
+		bytes_read, recv_err := net.recv_tcp(socket, recv_buffer[:])
 		if recv_err != nil || bytes_read == 0 {
 			break
 		}
 
-		// Parse message
-		raw := string(buffer[:bytes_read])
-		msg, ok := message_parse(raw)
-		if !ok {
-			continue
+		// Append new data to persistent buffer
+		for i := 0; i < bytes_read; i += 1 {
+			append(&persistent_buffer, recv_buffer[i])
 		}
-		defer message_destroy(&msg)
 
-		// Dispatch to handler
-		dispatch_command(server, client, &msg)
+		// Extract all complete messages
+		buffer_str := string(persistent_buffer[:])
+		messages, remainder := buffer_extract_messages(buffer_str)
+		defer delete(messages)
+
+		// Process each complete message
+		for msg_str in messages {
+			msg, ok := message_parse(msg_str)
+			if !ok {
+				continue
+			}
+			defer message_destroy(&msg)
+
+			// Dispatch to handler
+			dispatch_command(server, client, &msg)
+		}
+
+		// Keep only the partial message for next iteration
+		clear(&persistent_buffer)
+		for i := 0; i < len(remainder); i += 1 {
+			append(&persistent_buffer, remainder[i])
+		}
 	}
 
 	// Cleanup
 	sync.mutex_lock(&server.clients_mutex)
 	delete_key(&server.clients, socket)
 	if len(client.nickname) > 0 {
+		// Free the cloned nickname key before removing from map
+		for key, value in server.nicknames {
+			if value == client {
+				delete(key)
+				break
+			}
+		}
 		delete_key(&server.nicknames, client.nickname)
 	}
 	sync.mutex_unlock(&server.clients_mutex)
@@ -162,8 +196,8 @@ server_register_nickname :: proc(server: ^Server, client: ^Client, nickname: str
 		return false
 	}
 
-	// Register the nickname
-	server.nicknames[nickname] = client
+	// Register the nickname (clone to ensure key persists)
+	server.nicknames[strings.clone(nickname)] = client
 	return true
 }
 
@@ -171,7 +205,13 @@ server_register_nickname :: proc(server: ^Server, client: ^Client, nickname: str
 test_server_register_nickname :: proc(t: ^testing.T) {
 	server: Server
 	server.nicknames = make(map[string]^Client)
-	defer delete(server.nicknames)
+	defer {
+		// Free all cloned keys
+		for key in server.nicknames {
+			delete(key)
+		}
+		delete(server.nicknames)
+	}
 
 	client1: Client
 	client1.nickname = "alice"
@@ -189,12 +229,57 @@ test_server_register_nickname :: proc(t: ^testing.T) {
 	testing.expect(t, server.nicknames["alice"] == &client1, "Original client should keep nickname")
 }
 
+@(test)
+test_server_register_nickname_string_lifetime :: proc(t: ^testing.T) {
+	// Test: nickname map key should persist after source string is overwritten
+	server: Server
+	server.nicknames = make(map[string]^Client)
+	defer {
+		// Free all cloned keys
+		for key in server.nicknames {
+			delete(key)
+		}
+		delete(server.nicknames)
+	}
+
+	client1: Client
+	client1.nickname = "alice"
+
+	// Register nickname from a local buffer
+	buffer: [32]byte
+	copy(buffer[:], "alice")
+	nickname_str := string(buffer[:5])
+	result1 := server_register_nickname(&server, &client1, nickname_str)
+	testing.expect(t, result1, "Registering nickname should succeed")
+
+	// Overwrite the buffer (simulating string source being reused)
+	for i := 0; i < 32; i += 1 {
+		buffer[i] = 'x'
+	}
+
+	// Try to register the same nickname again (should fail because it's already taken)
+	client2: Client
+	client2.nickname = "alice"
+	buffer2: [32]byte
+	copy(buffer2[:], "alice")
+	nickname_str2 := string(buffer2[:5])
+	result2 := server_register_nickname(&server, &client2, nickname_str2)
+	testing.expect(t, !result2, "Registering duplicate nickname should fail even after original buffer overwritten")
+}
+
 // server_unregister_client removes a client from the server
 server_unregister_client :: proc(server: ^Server, client: ^Client) {
 	// Stub - not part of Connection feature
 	sync.mutex_lock(&server.clients_mutex)
 	delete_key(&server.clients, client.socket)
 	if len(client.nickname) > 0 {
+		// Free the cloned nickname key before removing from map
+		for key, value in server.nicknames {
+			if value == client {
+				delete(key)
+				break
+			}
+		}
 		delete_key(&server.nicknames, client.nickname)
 	}
 	sync.mutex_unlock(&server.clients_mutex)
@@ -289,4 +374,93 @@ test_server_broadcast_to_channel_with_exclude :: proc(t: ^testing.T) {
 	// but we verify the channel structure is correct
 	testing.expect(t, channel_is_member(channel, &client1), "Client1 should still be in channel")
 	testing.expect(t, channel_is_member(channel, &client2), "Client2 should be in channel")
+}
+
+// buffer_extract_messages extracts all complete IRC messages from a buffer
+// Returns array of complete messages and any remaining partial data
+// Caller must delete returned arrays
+buffer_extract_messages :: proc(buffer: string) -> (messages: [dynamic]string, remainder: string) {
+	messages = make([dynamic]string)
+
+	if len(buffer) == 0 {
+		return messages, ""
+	}
+
+	rest := buffer
+	for {
+		// Look for CRLF
+		idx := -1
+		for i := 0; i < len(rest) - 1; i += 1 {
+			if rest[i] == '\r' && rest[i+1] == '\n' {
+				idx = i
+				break
+			}
+		}
+
+		// No more complete messages
+		if idx == -1 {
+			return messages, rest
+		}
+
+		// Extract complete message (including CRLF)
+		complete_msg := rest[:idx+2]
+		append(&messages, complete_msg)
+
+		// Move to next message
+		rest = rest[idx+2:]
+
+		// No more data
+		if len(rest) == 0 {
+			return messages, ""
+		}
+	}
+
+	return messages, ""
+}
+
+@(test)
+test_buffer_extract_messages_multiple :: proc(t: ^testing.T) {
+	// Test: Multiple complete messages in buffer are all extracted
+	buffer := "NICK bob\r\nUSER bob 0 * :Bob User\r\n"
+	messages, remainder := buffer_extract_messages(buffer)
+	defer delete(messages)
+
+	testing.expect(t, len(messages) == 2, "Should extract 2 complete messages")
+	testing.expect(t, messages[0] == "NICK bob\r\n", "First message should be NICK command")
+	testing.expect(t, messages[1] == "USER bob 0 * :Bob User\r\n", "Second message should be USER command")
+	testing.expect(t, len(remainder) == 0, "No partial data should remain")
+}
+
+@(test)
+test_buffer_extract_messages_partial :: proc(t: ^testing.T) {
+	// Test: Partial message (no trailing \r\n) is returned as remainder
+	buffer := "NICK alice\r\nUSER ali"
+	messages, remainder := buffer_extract_messages(buffer)
+	defer delete(messages)
+
+	testing.expect(t, len(messages) == 1, "Should extract 1 complete message")
+	testing.expect(t, messages[0] == "NICK alice\r\n", "Complete message should be extracted")
+	testing.expect(t, remainder == "USER ali", "Partial message should be remainder")
+}
+
+@(test)
+test_buffer_extract_messages_empty :: proc(t: ^testing.T) {
+	// Test: Empty buffer returns empty results
+	buffer := ""
+	messages, remainder := buffer_extract_messages(buffer)
+	defer delete(messages)
+
+	testing.expect(t, len(messages) == 0, "Should extract 0 messages from empty buffer")
+	testing.expect(t, len(remainder) == 0, "No remainder from empty buffer")
+}
+
+@(test)
+test_buffer_extract_messages_only_partial :: proc(t: ^testing.T) {
+	// Test: Buffer with only partial message (no \r\n at all)
+	buffer := "NICK alice"
+	messages, remainder := buffer_extract_messages(buffer)
+	defer delete(messages)
+
+	testing.expect(t, len(messages) == 0, "Should extract 0 complete messages")
+	testing.expect(t, remainder == "NICK alice", "Entire buffer should be remainder")
 }

@@ -67,6 +67,8 @@ Include the full `pytest -v` output at the end.
 
 ## Rules for Odin Bugs Found in Integration
 
+**S6 NEVER fixes Odin bugs.** All Odin bugs are routed back to S5 for proper TDD.
+
 If a scenario fails due to missing/broken Odin logic:
 
 1. **Report the failure** with:
@@ -79,16 +81,8 @@ If a scenario fails due to missing/broken Odin logic:
    - What the change should be
    - What unit test should be added
 
-3. **Wait for human decision**:
-   - Human may approve pragmatic fix (apply immediately + add unit test)
-   - Human may reject and revert to S5 for full TDD cycle
+3. **Route to S5**: Report findings. Orchestrator creates a bug bead and runs a proper S5 TDD cycle (RED test that reproduces → GREEN fix → verify).
 
-## Pragmatic Fix Protocol (if human approves)
+4. **After S5 fix**: S6 re-runs integration tests to verify.
 
-If directed to apply a pragmatic fix:
-
-1. Apply minimal Odin code change to `src/<file>.odin`
-2. Add Odin unit test with `@(test)` attribute to verify the fix
-3. Run `odin test src/` to confirm unit tests pass
-4. Re-run integration test to confirm scenario passes
-5. Log the TDD violation in your report and integration log
+**No pragmatic fixes.** No exceptions. Odin changes require Odin tests first.

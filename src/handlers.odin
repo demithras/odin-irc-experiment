@@ -48,7 +48,13 @@ handle_nick :: proc(server: ^Server, client: ^Client, message: ^Message) {
 test_handle_nick :: proc(t: ^testing.T) {
 	server: Server
 	server.nicknames = make(map[string]^Client)
-	defer delete(server.nicknames)
+	defer {
+		// Free all cloned keys
+		for key in server.nicknames {
+			delete(key)
+		}
+		delete(server.nicknames)
+	}
 
 	client: Client
 	client.registration = .Unregistered

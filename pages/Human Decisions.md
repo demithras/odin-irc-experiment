@@ -91,3 +91,22 @@
     - **Human decision**: Reject pragmatic fix. Create a beads bug, route back to S5 for proper TDD cycle (RED: write test that reproduces the bug → GREEN: fix with strings.clone → verify)
     - **Rationale**: The whole point of the pipeline is strict TDD. Connection S6 used a pragmatic fix (Entry in CLAUDE.md) and we noted it as a violation. This time, do it right.
     - **Evidence for [[H2 — Pipeline Trust]]**: Human enforces pipeline discipline. Pragmatic shortcuts erode trust.
+  - **Entry 11** — Context Window Overflow + Orchestrator Role Violation #decision/architecture
+    stage:: all
+    date:: 2026-02-06
+    - **Found (1)**: Channels feature consumed entire context window — autocompacted during S6 investigation. 6 stages + bug detour + verification passes exceeded context budget.
+    - **Found (2)**: After autocompact, orchestrator (Opus) started debugging S6 failure directly — reading `handlers.odin`, `server.odin`, `message.odin`, tracing code paths. This is agent work, not orchestrator work.
+    - **Decision**: Create two P1 beads:
+      - [[irc-tn1]] Sprint planning — define context-window-sized work units per feature
+      - [[irc-1p1]] Orchestrator context reduction — agents self-verify, orchestrator gets summaries only
+    - **Immediate action**: Delegate remaining S6 failure to Sonnet agent (not orchestrator debug)
+    - **Evidence for [[H2 — Pipeline Trust]]**: Pipeline must fit within tooling constraints. Context window is a hard limit, like memory. Sprint boundaries = memory management for agents.
+  - **Entry 12** — S6 Always Routes to S5: No Pragmatic Fixes #decision/process
+    stage:: 5, 6
+    date:: 2026-02-06
+    - **Found**: S6 found second Odin bug (multi-message TCP parsing — only first message per recv processed). Agent recommended pragmatic fix.
+    - **Human decision**: Route to S5. **Make this the default.** Remove pragmatic fix option entirely from S6 protocol and CLAUDE.md.
+    - **Rationale**: Two S6 bugs in a row both routed to S5. The pattern is clear — S6 should never fix Odin code. Codify the pattern, don't decide case-by-case.
+    - **Impact**: Updated `.claude/agents/stage-6-integration.md` (removed Pragmatic Fix Protocol section). Updated `.claude/CLAUDE.md` (replaced pragmatic fix with "no exceptions" rule).
+    - **Bug bead**: [[irc-zfb]] (P1) — blocks [[irc-q9d]] (S6 Integration)
+    - **Evidence for [[H2 — Pipeline Trust]]**: Pipeline discipline hardens through repeated enforcement. Rules should match actual practice, not theoretical flexibility.

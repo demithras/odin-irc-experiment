@@ -19,8 +19,8 @@ Stage 5 (Implementation TDD) for the Channels feature is **complete**. All 13 ne
 - ✅ **Error handling correct** — Invalid channel names and membership checks work
 
 ### Test Coverage
-- **Total tests**: 30 (17 existing + 13 new)
-- **New tests added**: 13
+- **Total tests**: 37 (17 existing + 13 new + 7 bug fix)
+- **New tests added**: 20 (13 original + 2 irc-qhr + 4 irc-zfb + 1 irc-p45)
   - 7 handler tests (JOIN x3, PART x4)
   - 4 reply format tests
   - 2 broadcast tests
@@ -55,12 +55,41 @@ All contract clauses validated:
 - ✅ ERR_NOSUCHCHANNEL (403) format correct
 - ✅ ERR_NOTONCHANNEL (442) format correct
 
+## Bug Fixes (Routed from S6)
+
+### Bug 1: String Lifetime — Dangling Pointer ([[irc-qhr]])
+- **Found by**: S6 Integration
+- **Root cause**: `client_set_nickname` and `client_set_userinfo` assigned string params without `strings.clone()`. After `message_destroy` freed params, nickname/username became dangling pointers.
+- **Symptom**: `:#test!#test@localhost JOIN #test` instead of `:alice!alice@localhost JOIN #test`
+- **Fix**: `strings.clone()` in setters, `delete()` in `client_destroy`
+- **TDD**: 2 cycles, RED test reproduced dangling pointer, GREEN fix verified
+- **Tests after**: 32 pass
+
+### Bug 2: Multi-Message TCP Parsing ([[irc-zfb]])
+- **Found by**: S6 Integration
+- **Root cause**: `server_handle_client` read loop called `message_parse(raw)` on entire buffer but only extracted first message. NICK+USER+JOIN in one TCP packet → only NICK processed.
+- **Symptom**: Alice receives `:!@localhost JOIN #lobby` (empty nickname — bob never registered)
+- **Fix**: `buffer_extract_messages` proc + persistent read buffer, processes all `\r\n`-delimited messages
+- **TDD**: 1 cycle (4 tests), RED stub returned empty, GREEN implementation passes
+- **Tests after**: 36 pass
+
+### Bug 3: Nickname Map Key Lifetime ([[irc-p45]])
+- **Found by**: S6 Integration (regression from irc-zfb fix)
+- **Root cause**: `server_register_nickname` stored nickname as map key without `strings.clone()`. String was slice into thread-local buffer that got reused.
+- **Symptom**: ERR_NICKNAMEINUSE (433) not sent — duplicate check fails because map key is corrupted
+- **Fix**: `strings.clone(nickname)` for map key, `delete()` cloned key in 3 cleanup paths
+- **TDD**: 1 cycle, RED test registered from local buffer then overwrote, GREEN clone fix verified
+- **Tests after**: 37 pass
+
+### Pattern: Odin String Lifetime
+Three bugs in the same class — Odin strings are slices (pointer+length), not owned values. Every place that stores a string beyond the current message lifecycle needs `strings.clone()`. **Recommend systematic audit in S7 retro.**
+
 ## Build Verification
 
 ```bash
 odin build src/ -out:irc-server
 ```
-✅ **Build successful** — Binary created at `/Users/d_surchis/work/mad/irc/irc-server` (551K)
+✅ **Build successful** — Binary created at `/Users/d_surchis/work/mad/irc/irc-server`
 
 ## Files Modified
 

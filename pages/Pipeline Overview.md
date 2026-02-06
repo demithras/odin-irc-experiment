@@ -26,7 +26,7 @@
       - `irc-qtd` S2 Keyword TDD — ✅ complete (12 TDD cycles, 12 new unit tests, 7 BDD scenarios)
       - `irc-a2y` S3 Architecture — ✅ complete (Channel struct, 10 decisions, full handler impls)
       - `irc-5jw` S4 Contract — ✅ complete (no conflicts, 7 formats aligned, RealBackend gap flagged)
-      - `irc-uv1` S5 Implementation — waiting
+      - `irc-uv1` S5 Implementation — ✅ complete (30 Odin tests, verification-only, zero bugs)
       - `irc-q9d` S6 Integration — waiting
       - `irc-3ck` S7 Retro — waiting
     - **Feature: Messaging** `irc-97w` — waiting

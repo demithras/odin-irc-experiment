@@ -67,6 +67,42 @@ class ServerBackend:
         """
         raise NotImplementedError
 
+    def send_join(self, client_name, channel):
+        """Send JOIN command for a client.
+
+        Args:
+            client_name: Client identifier
+            channel: Channel name to join
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        raise NotImplementedError
+
+    def send_part(self, client_name, channel, reason=None):
+        """Send PART command for a client.
+
+        Args:
+            client_name: Client identifier
+            channel: Channel name to leave
+            reason: Optional reason for leaving
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        raise NotImplementedError
+
+    def get_client_channels(self, client_name):
+        """Get list of channels a client is in.
+
+        Args:
+            client_name: Client identifier
+
+        Returns:
+            List of channel names
+        """
+        raise NotImplementedError
+
 
 class MockBackend(ServerBackend):
     """Uses MockIRCServer — fast, no network."""
@@ -236,6 +272,7 @@ class RealBackend(ServerBackend):
         self.host = host
         self.port = port
         self.clients = {}  # client_name -> IRCClient
+        self._client_channels = {}  # client_name -> set of channels
 
     def setup_client(self, client_name):
         """Set up a client connection.
@@ -361,3 +398,88 @@ class RealBackend(ServerBackend):
         client.send_raw(raw_command)
         time.sleep(0.05)  # Allow server to process
         return self._read_responses(client, max_messages=1)
+
+    def send_join(self, client_name, channel):
+        """Send JOIN command for a client.
+
+        Args:
+            client_name: Client identifier
+            channel: Channel name to join
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        client = self.clients[client_name]
+        client.send_raw(f"JOIN {channel}")
+        time.sleep(0.1)  # Allow server to process
+
+        # Read responses: JOIN echo + RPL_NAMREPLY (353) + RPL_ENDOFNAMES (366)
+        # OR just ERR_NOSUCHCHANNEL (403)
+        responses = self._read_responses(client, max_messages=3, stop_codes=["366", "403"])
+        for msg in responses:
+            client.messages.append(msg)
+
+        # Track channel membership locally
+        if not any("403" in msg for msg in responses):  # No error
+            if client_name not in self._client_channels:
+                self._client_channels[client_name] = set()
+            self._client_channels[client_name].add(channel)
+
+        # CRITICAL: If other clients are in the channel, they also receive a JOIN echo
+        # We need to read those messages too. For each OTHER registered client that
+        # might be in the channel, try reading with a short timeout.
+        for other_name, other_client in self.clients.items():
+            if other_name != client_name:
+                other_responses = self._read_responses(other_client, max_messages=1, timeout=0.2)
+                for msg in other_responses:
+                    other_client.messages.append(msg)
+
+        return responses
+
+    def send_part(self, client_name, channel, reason=None):
+        """Send PART command for a client.
+
+        Args:
+            client_name: Client identifier
+            channel: Channel name to leave
+            reason: Optional reason for leaving
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        client = self.clients[client_name]
+        if reason:
+            client.send_raw(f"PART {channel} :{reason}")
+        else:
+            client.send_raw(f"PART {channel}")
+        time.sleep(0.1)
+
+        # Read PART echo or error
+        responses = self._read_responses(client, max_messages=1, stop_codes=["403", "442"])
+        for msg in responses:
+            client.messages.append(msg)
+
+        # Track channel membership locally
+        if not any("442" in msg or "403" in msg for msg in responses):  # No error
+            if client_name in self._client_channels:
+                self._client_channels[client_name].discard(channel)
+
+        # Read PART notification for other clients
+        for other_name, other_client in self.clients.items():
+            if other_name != client_name:
+                other_responses = self._read_responses(other_client, max_messages=1, timeout=0.2)
+                for msg in other_responses:
+                    other_client.messages.append(msg)
+
+        return responses
+
+    def get_client_channels(self, client_name):
+        """Get list of channels a client is in.
+
+        Args:
+            client_name: Client identifier
+
+        Returns:
+            List of channel names
+        """
+        return list(self._client_channels.get(client_name, set()))

@@ -15,30 +15,15 @@ Building an IRC server in Odin using a BDD→TDD pipeline with iterative per-fea
 The Stage 6 (Integration) agent tests BDD scenarios against the real Odin server binary. This stage has strict boundaries:
 
 ### Read-Only for Odin Source
-- **Integration stage does NOT modify `src/` files**
+- **Integration stage does NOT modify `src/` files** — no exceptions
 - Integration tests may reveal bugs in Odin implementation
 - When Odin bugs are found in S6:
   1. Agent reports the failure with root cause analysis
   2. Agent proposes the Odin fix (describe what proc needs what change)
-  3. Human decides: apply pragmatic fix + unit test, OR revert to S5
+  3. Orchestrator creates a bug bead and routes to S5 for proper TDD cycle
 
-### Pragmatic Fix Protocol
-If human approves a pragmatic fix during S6:
-1. Apply the minimal Odin code change to `src/<file>.odin`
-2. Add Odin unit test with `@(test)` attribute to same file
-3. Run `odin test src/` to verify fix passes unit tests
-4. Run integration test again to verify scenario passes
-5. **Acknowledge TDD violation** in commit message and log
-
-### Why This Rule Exists
-Integration stage caught a spaces-in-nickname bug (Connection S6). Agent fixed `src/handlers.odin` directly without Odin unit test. This violated TDD protocol — Odin changes must have Odin tests.
-
-Pragmatic fix (apply + test immediately) is acceptable when:
-- Bug is simple and low-risk
-- Fix is obvious from integration failure
-- Alternative (reverting to S5, full TDD cycle) is wasteful
-
-But: **must add unit test immediately** to maintain test coverage.
+### No Pragmatic Fixes
+S6 **never** applies Odin fixes directly. All Odin bugs go back to S5 for strict TDD (RED test → GREEN fix → verify). This is non-negotiable. Pragmatic fixes erode pipeline trust (see Human Decisions Entry 10, 12).
 
 ## Pipeline Stages (Per Feature)
 
