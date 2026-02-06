@@ -1,0 +1,120 @@
+- title:: Stage 3 — Architecture: Channels
+  type:: stage-log
+  status:: complete
+  agent:: stage-3-architecture
+  feature:: channels
+  hypothesis:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]]
+  bead:: irc-drl
+  stage:: S3
+  pipeline:: [[Pipeline Overview]]
+- ## Summary
+	- **Objective**: Design Odin architecture for Channels feature (JOIN/PART commands)
+	- **Outcome**: ✅ Skeleton code implemented, compiles successfully
+	- **Files created**: `src/channel.odin` (new)
+	- **Files modified**: `src/server.odin`, `src/client.odin`, `src/handlers.odin`, `src/replies.odin`, `src/validation.odin`
+	- **Tests added**: 4 channel unit tests, 1 validation test
+	- **Compilation**: ✅ `odin check src/` passes (zero errors)
+- ## Architecture Overview
+	- ### New Abstractions
+		- **Channel struct** (`src/channel.odin`)
+			- `name: string` — channel identifier (e.g., "#general")
+			- `members: map[^Client]bool` — set-based membership tracking
+			- O(1) membership checks, efficient iteration for broadcasts
+		- **Channel lifecycle**
+			- Auto-create on first JOIN (implicit creation)
+			- Auto-destroy when last member PARTs (ephemeral channels)
+			- Managed via `channel_create`/`channel_destroy`
+	- ### Struct Extensions
+		- **Server** (`src/server.odin`)
+			- Added: `channels: map[string]^Channel` — maps channel name → Channel instance
+			- Initialized in `server_create`, cleaned up in `server_destroy`
+		- **Client** (`src/client.odin`)
+			- Already has: `channels: map[string]bool` — tracks which channels client is in
+			- Stubs filled: `client_join_channel`, `client_leave_channel`
+	- ### Handler Implementation
+		- **handle_join** (`src/handlers.odin`)
+			- Validates channel name (must start with #)
+			- Creates channel if doesn't exist
+			- Adds client to channel membership
+			- Sends JOIN echo to all members: `:<nick>!<nick>@localhost JOIN <channel>`
+			- Sends NAMES list to joiner: RPL_NAMREPLY (353) + RPL_ENDOFNAMES (366)
+		- **handle_part** (`src/handlers.odin`)
+			- Validates channel exists and client is member
+			- Sends PART echo to all members (including leaver): `:<nick>!<nick>@localhost PART <channel> [:<reason>]`
+			- Removes client from channel
+			- Destroys channel if now empty
+		- **server_broadcast_to_channel** (`src/server.odin`)
+			- Iterates channel members, sends message to each
+			- Optional exclude parameter (future PRIVMSG support)
+	- ### Reply Extensions
+		- **New constants** (`src/replies.odin`)
+			- `RPL_NAMREPLY :: 353` — list of channel members
+			- `RPL_ENDOFNAMES :: 366` — end of NAMES list
+			- `ERR_NOSUCHCHANNEL :: 403` — invalid channel or doesn't exist
+			- `ERR_NOTONCHANNEL :: 442` — client not in channel for PART
+		- **Send functions**
+			- `send_rpl_namreply` — formats sorted space-separated nicknames
+			- `send_rpl_endofnames` — end of NAMES marker
+			- `send_err_nosuchchannel` — channel error
+			- `send_err_notonchannel` — membership error
+	- ### Validation
+		- **validate_channel_name** (`src/validation.odin`)
+			- Checks channel name starts with `#`
+			- Used by both JOIN and PART handlers
+- ## Design Decisions
+	- All architectural decisions documented in: [[logs/s3-arch-channels.md]]
+	- Key decisions:
+		- **D1**: Dedicated `channel.odin` file for organization
+		- **D2**: `map[^Client]bool` for O(1) membership checks
+		- **D3**: Reuse `server.clients_mutex` (simpler, sufficient for MVP)
+		- **D4**: Auto-create/auto-destroy lifecycle (IRC convention)
+		- **D5**: JOIN echo uses prefix format (not numeric reply)
+		- **D6**: NAMES list sorted alphabetically (deterministic testing)
+		- **D7**: PART reason optional (IRC protocol allows both)
+		- **D8**: 4 new numeric reply constants for clarity
+		- **D9**: Dedicated validation function (consistency)
+		- **D10**: Single broadcast function with optional exclude
+- ## Evidence for Hypotheses
+	- **[[H1 — Idiomatic Odin]]**: data-oriented design *(hypothesis)*
+		- Channel uses `map[^Client]bool` set pattern (pointer-based, no OOP)
+		- Explicit memory management (channel_create/channel_destroy)
+		- Mutex reuse avoids premature optimization
+		- All tests use `@(test)` attribute convention
+	- **[[H2 — Pipeline Trust]]**: architecture follows S2 contract *(hypothesis)*
+		- Reply formats match MockIRCServer behavior exactly
+		- JOIN sends echo + NAMES (353 + 366)
+		- PART handles optional reason correctly
+		- Error codes match S2 expectations (403, 442)
+		- Auto-create/auto-destroy matches mock behavior
+- ## Verification
+	- **Compilation**: `odin check src/` — ✅ Zero errors
+	- **Unit tests**: 5 new tests added
+		- `test_channel_create_destroy`
+		- `test_channel_add_member`
+		- `test_channel_remove_member`
+		- `test_channel_is_member`
+		- `test_validate_channel_name`
+	- **Next stage**: S4 Contract will verify protocol agreement with Python tests
+- ## Related Artifacts
+	- **Decision log**: [[logs/s3-arch-channels.md]]
+	- **Feature spec**: [[features/channels.feature]]
+	- **Previous stage**: [[Stage 2 — Keyword TDD: Channels]]
+	- **Next stage**: [[Stage 4 — Contract: Channels]]
+	- **Bead**: irc-drl (S3 stage task)
+- ## Human Interventions
+	- None — agent execution followed protocol without human guidance
+- ## Notes for Next Stage (S4 Contract)
+	- S4 must verify:
+		- JOIN echo format matches Python step definitions
+		- RPL_NAMREPLY format (353) with sorted nicknames
+		- RPL_ENDOFNAMES format (366)
+		- Error reply formats (403, 442)
+		- PART echo format with optional reason
+	- Test data structures should exercise:
+		- Single user JOIN (auto-create)
+		- Second user JOIN (existing channel)
+		- Multiple channels per client
+		- Invalid channel name validation
+		- PART non-existent channel (403)
+		- PART not-in-channel (442)
+		- PART with reason vs without reason

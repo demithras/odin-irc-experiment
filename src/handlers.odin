@@ -1,6 +1,8 @@
 package irc
 
 import "core:testing"
+import "core:fmt"
+import "core:sync"
 
 // handle_nick processes the NICK command
 // Validates nickname format and uniqueness, updates client state
@@ -144,12 +146,109 @@ handle_privmsg :: proc(server: ^Server, client: ^Client, message: ^Message) {
 
 // handle_join processes the JOIN command
 handle_join :: proc(server: ^Server, client: ^Client, message: ^Message) {
-	// Stub - not part of Connection feature
+	// Check if channel name provided
+	if len(message.params) == 0 || len(message.params[0]) == 0 {
+		send_err_needmoreparams(server, client, "JOIN")
+		return
+	}
+
+	channel_name := message.params[0]
+
+	// Validate channel name format
+	if !validate_channel_name(channel_name) {
+		send_err_nosuchchannel(server, client, channel_name)
+		return
+	}
+
+	sync.mutex_lock(&server.clients_mutex)
+	defer sync.mutex_unlock(&server.clients_mutex)
+
+	// Get or create channel
+	channel, channel_exists := server.channels[channel_name]
+	if !channel_exists {
+		channel = channel_create(channel_name)
+		server.channels[channel_name] = channel
+	}
+
+	// Add client to channel
+	channel_add_member(channel, client)
+	client_join_channel(client, channel_name)
+
+	// Format JOIN echo: :<nick>!<nick>@localhost JOIN <channel>
+	join_msg: Message
+	join_msg.prefix = fmt.aprintf("%s!%s@localhost", client.nickname, client.nickname)
+	defer delete(join_msg.prefix)
+	join_msg.command = "JOIN"
+	join_msg.params = make([dynamic]string)
+	defer delete(join_msg.params)
+	append(&join_msg.params, channel_name)
+
+	join_echo := message_format(&join_msg)
+	defer delete(join_echo)
+
+	// Send JOIN echo to all channel members (including joiner)
+	server_broadcast_to_channel(server, channel_name, join_echo, nil)
+
+	// Send NAMES list to joiner
+	send_rpl_namreply(server, client, channel)
+	send_rpl_endofnames(server, client, channel_name)
 }
 
 // handle_part processes the PART command
 handle_part :: proc(server: ^Server, client: ^Client, message: ^Message) {
-	// Stub - not part of Connection feature
+	// Check if channel name provided
+	if len(message.params) == 0 || len(message.params[0]) == 0 {
+		send_err_needmoreparams(server, client, "PART")
+		return
+	}
+
+	channel_name := message.params[0]
+
+	sync.mutex_lock(&server.clients_mutex)
+	defer sync.mutex_unlock(&server.clients_mutex)
+
+	// Check if channel exists
+	channel, channel_exists := server.channels[channel_name]
+	if !channel_exists {
+		send_err_nosuchchannel(server, client, channel_name)
+		return
+	}
+
+	// Check if client is in channel
+	if !channel_is_member(channel, client) {
+		send_err_notonchannel(server, client, channel_name)
+		return
+	}
+
+	// Format PART message: :<nick>!<nick>@localhost PART <channel> [:<reason>]
+	part_msg: Message
+	part_msg.prefix = fmt.aprintf("%s!%s@localhost", client.nickname, client.nickname)
+	defer delete(part_msg.prefix)
+	part_msg.command = "PART"
+	part_msg.params = make([dynamic]string)
+	defer delete(part_msg.params)
+	append(&part_msg.params, channel_name)
+
+	// Add reason if provided (optional)
+	if len(message.trailing) > 0 {
+		part_msg.trailing = message.trailing
+	}
+
+	part_echo := message_format(&part_msg)
+	defer delete(part_echo)
+
+	// Send PART echo to all channel members (including leaver)
+	server_broadcast_to_channel(server, channel_name, part_echo, nil)
+
+	// Remove client from channel
+	client_leave_channel(client, channel_name)
+	channel_empty := channel_remove_member(channel, client)
+
+	// Destroy channel if empty
+	if channel_empty {
+		channel_destroy(channel)
+		delete_key(&server.channels, channel_name)
+	}
 }
 
 // handle_quit processes the QUIT command

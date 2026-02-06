@@ -9,10 +9,14 @@ RPL_WELCOME        :: 1   // 001
 RPL_YOURHOST       :: 2   // 002
 RPL_CREATED        :: 3   // 003
 RPL_MYINFO         :: 4   // 004
+RPL_NAMREPLY       :: 353 // 353
+RPL_ENDOFNAMES     :: 366 // 366
 
+ERR_NOSUCHCHANNEL  :: 403 // 403
 ERR_NONICKNAMEGIVEN :: 431 // 431
 ERR_ERRONEUSNICKNAME :: 432 // 432
 ERR_NICKNAMEINUSE  :: 433 // 433
+ERR_NOTONCHANNEL   :: 442 // 442
 ERR_NEEDMOREPARAMS :: 461 // 461
 ERR_ALREADYREGISTRED :: 462 // 462
 
@@ -143,4 +147,68 @@ test_format_reply :: proc(t: ^testing.T) {
 	reply3 := format_reply(&server, &client, 432, []string{"123invalid"}, "Erroneous nickname")
 	defer delete(reply3)
 	testing.expect(t, reply3 == ":server 432 bob 123invalid :Erroneous nickname\r\n", "Should include extra params")
+}
+
+// send_rpl_namreply sends RPL_NAMREPLY (353)
+// Format: :server 353 <nick> = <channel> :<space-separated sorted nicks>
+send_rpl_namreply :: proc(server: ^Server, client: ^Client, channel: ^Channel) {
+	// Collect nicknames from channel members
+	nicknames := make([dynamic]string, 0, len(channel.members))
+	defer delete(nicknames)
+
+	for member in channel.members {
+		append(&nicknames, member.nickname)
+	}
+
+	// Sort nicknames for deterministic output
+	// Simple bubble sort for small lists (sufficient for MVP)
+	for i := 0; i < len(nicknames); i += 1 {
+		for j := i + 1; j < len(nicknames); j += 1 {
+			if nicknames[i] > nicknames[j] {
+				nicknames[i], nicknames[j] = nicknames[j], nicknames[i]
+			}
+		}
+	}
+
+	// Join nicknames with space
+	names_builder := strings.builder_make()
+	defer strings.builder_destroy(&names_builder)
+
+	for name, i in nicknames {
+		if i > 0 {
+			strings.write_string(&names_builder, " ")
+		}
+		strings.write_string(&names_builder, name)
+	}
+
+	names_list := strings.to_string(names_builder)
+
+	// Send reply: :server 353 <nick> = <channel> :<names>
+	reply := format_reply(server, client, RPL_NAMREPLY, []string{"=", channel.name}, names_list)
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_rpl_endofnames sends RPL_ENDOFNAMES (366)
+// Format: :server 366 <nick> <channel> :End of /NAMES list
+send_rpl_endofnames :: proc(server: ^Server, client: ^Client, channel_name: string) {
+	reply := format_reply(server, client, RPL_ENDOFNAMES, []string{channel_name}, "End of /NAMES list")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_err_nosuchchannel sends ERR_NOSUCHCHANNEL (403)
+// Format: :server 403 <nick> <channel> :No such channel
+send_err_nosuchchannel :: proc(server: ^Server, client: ^Client, channel_name: string) {
+	reply := format_reply(server, client, ERR_NOSUCHCHANNEL, []string{channel_name}, "No such channel")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+// send_err_notonchannel sends ERR_NOTONCHANNEL (442)
+// Format: :server 442 <nick> <channel> :You're not on that channel
+send_err_notonchannel :: proc(server: ^Server, client: ^Client, channel_name: string) {
+	reply := format_reply(server, client, ERR_NOTONCHANNEL, []string{channel_name}, "You're not on that channel")
+	defer delete(reply)
+	client_send(client, reply)
 }

@@ -78,3 +78,37 @@ test_validate_user_params :: proc(t: ^testing.T) {
 	// More than 4 params (also valid - trailing gets combined)
 	testing.expect(t, validate_user_params([]string{"bob", "0", "*", "Bob", "Jones"}), "5+ params should be valid")
 }
+
+// validate_channel_name checks if a channel name meets IRC requirements
+// Rules:
+// - Must start with '#'
+// Returns true if valid, false otherwise
+validate_channel_name :: proc(name: string) -> bool {
+	// Empty check
+	if len(name) == 0 {
+		return false
+	}
+
+	// Must start with #
+	if name[0] != '#' {
+		return false
+	}
+
+	return true
+}
+
+@(test)
+test_validate_channel_name :: proc(t: ^testing.T) {
+	// Empty channel name
+	testing.expect(t, !validate_channel_name(""), "Empty channel name should be invalid")
+
+	// Doesn't start with #
+	testing.expect(t, !validate_channel_name("invalid"), "Channel name without # should be invalid")
+	testing.expect(t, !validate_channel_name("test"), "Channel name without # should be invalid")
+
+	// Valid channel names
+	testing.expect(t, validate_channel_name("#test"), "Channel name starting with # should be valid")
+	testing.expect(t, validate_channel_name("#"), "Single # should be valid")
+	testing.expect(t, validate_channel_name("#general"), "Standard channel name should be valid")
+	testing.expect(t, validate_channel_name("#test-channel"), "Channel with dash should be valid")
+}

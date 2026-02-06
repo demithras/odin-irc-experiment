@@ -14,6 +14,7 @@ Server :: struct {
 	listener:         net.TCP_Socket,
 	clients:          map[net.TCP_Socket]^Client,
 	nicknames:        map[string]^Client, // Track registered nicknames
+	channels:         map[string]^Channel, // Track active channels
 	running:          bool,
 	clients_mutex:    sync.Mutex,
 	created_time:     time.Time,
@@ -32,6 +33,7 @@ server_create :: proc(host: string, port: int) -> ^Server {
 	server.port = port
 	server.clients = make(map[net.TCP_Socket]^Client)
 	server.nicknames = make(map[string]^Client)
+	server.channels = make(map[string]^Channel)
 	server.running = false
 	server.created_time = time.now()
 	return server
@@ -46,6 +48,13 @@ server_destroy :: proc(server: ^Server) {
 	}
 	delete(server.clients)
 	delete(server.nicknames)
+
+	// Destroy all channels
+	for name, channel in server.channels {
+		channel_destroy(channel)
+	}
+	delete(server.channels)
+
 	free(server)
 }
 
@@ -192,6 +201,20 @@ server_unregister_client :: proc(server: ^Server, client: ^Client) {
 }
 
 // server_broadcast_to_channel sends a message to all clients in a channel
-server_broadcast_to_channel :: proc(server: ^Server, channel: string, message: string, exclude: ^Client = nil) {
-	// Stub - not part of Connection feature
+// If exclude is provided, that client will not receive the message
+server_broadcast_to_channel :: proc(server: ^Server, channel_name: string, message: string, exclude: ^Client = nil) {
+	// Note: Caller must hold clients_mutex
+	// Look up channel
+	channel, exists := server.channels[channel_name]
+	if !exists {
+		return
+	}
+
+	// Send to all members except exclude
+	for member in channel.members {
+		if exclude != nil && member == exclude {
+			continue
+		}
+		client_send(member, message)
+	}
 }
