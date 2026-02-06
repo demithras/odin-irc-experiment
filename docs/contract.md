@@ -392,3 +392,367 @@ When implementing Odin procs, ensure compliance with:
 
 **Signed**: Stage 4 Agent (Contract Agreement)
 **Date**: 2026-02-05
+
+---
+
+## Channels
+
+### JOIN — Join Channel
+
+- **Input bytes**: `JOIN <channel>\r\n`
+  - Example: `JOIN #test\r\n`
+  - Example (invalid): `JOIN invalid\r\n` (no # prefix)
+  - Example (multiple): `JOIN #test,#lobby\r\n` (not implemented in MVP)
+
+- **Behavior**:
+  - Server parses JOIN command and extracts channel name parameter
+  - Server validates channel name using rules:
+    - Must not be empty
+    - Must start with `#`
+  - If channel name invalid → ERR_NOSUCHCHANNEL
+  - If valid:
+    - Lock server.clients_mutex (thread safety)
+    - Look up channel in server.channels map
+    - If channel doesn't exist → create new channel via channel_create
+    - Add client to channel.members map via channel_add_member
+    - Add channel to client.channels map via client_join_channel
+    - Format JOIN echo message: `:<nick>!<nick>@localhost JOIN <channel>\r\n`
+    - Broadcast JOIN echo to ALL channel members (including joiner) via server_broadcast_to_channel
+    - Send RPL_NAMREPLY (353) with sorted list of all nicks in channel (to joiner only)
+    - Send RPL_ENDOFNAMES (366) to joiner
+    - Unlock server.clients_mutex
+
+- **Output (success — joiner receives)**:
+  - **JOIN echo**: `:<nick>!<nick>@localhost JOIN <channel>\r\n`
+    - Example: `:alice!alice@localhost JOIN #test\r\n`
+    - Format: prefix = `nick!nick@localhost`, command = `JOIN`, params = `[channel]`, no trailing
+  - **RPL_NAMREPLY (353)**: `:server 353 <nick> = <channel> :<sorted space-separated nicks>\r\n`
+    - Example: `:server 353 alice = #test :alice bob\r\n`
+    - Nicks are sorted lexicographically (Python `sorted()` == Odin bubble sort)
+    - Format: code 353, params = `["=", channel]`, trailing = sorted nicks joined with space
+  - **RPL_ENDOFNAMES (366)**: `:server 366 <nick> <channel> :End of /NAMES list\r\n`
+    - Example: `:server 366 alice #test :End of /NAMES list\r\n`
+    - Format: code 366, params = `[channel]`, trailing = "End of /NAMES list"
+
+- **Output (success — existing members receive)**:
+  - **JOIN echo**: `:<nick>!<nick>@localhost JOIN <channel>\r\n`
+    - Example: When bob joins #lobby where alice is already present, alice receives: `:bob!bob@localhost JOIN #lobby\r\n`
+    - Same format as joiner's JOIN echo
+    - Sent via server_broadcast_to_channel with exclude=nil (all members get notification)
+
+- **Output (error — invalid channel name)**:
+  - **ERR_NOSUCHCHANNEL (403)**: `:server 403 <nick> <channel> :No such channel\r\n`
+  - Example: `:server 403 alice invalid :No such channel\r\n`
+  - Format: code 403, params = `[channel]`, trailing = "No such channel"
+  - State: No change
+
+- **State changes**:
+  - Success path:
+    - `server.channels[channel_name]`: nil → ^Channel (if new channel)
+    - `channel.members[client]`: false → true
+    - `client.channels[channel_name]`: false → true
+  - Error path: No state changes
+
+- **Test ref**:
+  - `features/channels.feature`:
+    - Lines 11-15: User creates and joins new channel
+    - Lines 17-23: Second user joins existing channel
+    - Lines 25-29: User joins multiple channels
+    - Lines 38-40: Invalid channel name (ERR_NOSUCHCHANNEL)
+  - `tests/steps/channels_steps.py`:
+    - Lines 13-16: client_has_joined_channel step (precondition)
+    - Lines 19-22: client_joins_channel step
+    - Lines 31-34: client_sends_join_raw step (for invalid names)
+    - Lines 43-47: Exact message verification
+    - Lines 50-57: RPL_NAMREPLY verification
+    - Lines 60-65: RPL_ENDOFNAMES verification
+  - `tests/mock_irc_server.py`:
+    - Lines 109-118: validate_channel_name (must start with #)
+    - Lines 120-173: process_join (full JOIN logic)
+    - Lines 156: JOIN echo format `f":{nick}!{nick}@localhost JOIN {channel}\r\n"`
+    - Lines 159: RPL_NAMREPLY format `f":server 353 {nick} = {channel} :{all_nicks}\r\n"`
+    - Lines 162: RPL_ENDOFNAMES format `f":server 366 {nick} {channel} :End of /NAMES list\r\n"`
+    - Lines 159: Nicks sorted via Python `sorted()`
+  - `tests/server_backend.py`:
+    - Lines 161-183: MockBackend.send_join (feeds joiner and member responses)
+
+- **Skeleton ref**:
+  - `src/handlers.odin`:
+    - Lines 147-195: handle_join proc
+    - Lines 156-161: Validation and error handling
+    - Lines 163-175: Channel creation and membership
+    - Lines 177-190: JOIN echo formatting and broadcast
+    - Lines 192-194: NAMES list replies
+  - `src/validation.odin`:
+    - Lines 86-98: validate_channel_name proc
+  - `src/channel.odin`:
+    - Lines 6-9: Channel struct (name, members map)
+    - Lines 12-17: channel_create proc
+    - Lines 25-28: channel_add_member proc
+  - `src/client.odin`:
+    - Lines 24: Client.channels field (map[string]bool)
+    - Lines 171-174: client_join_channel proc
+  - `src/server.odin`:
+    - Lines 17: Server.channels field (map[string]^Channel)
+    - Lines 203-220: server_broadcast_to_channel proc
+  - `src/message.odin`:
+    - Lines 110-140: message_format proc (formats Message → IRC string)
+  - `src/replies.odin`:
+    - Lines 152-189: send_rpl_namreply proc (includes sorting)
+    - Lines 193-197: send_rpl_endofnames proc
+    - Lines 200-205: send_err_nosuchchannel proc
+
+- **Edge cases**:
+  - **Client joins same channel twice**: Not tested in MVP; behavior undefined (likely no-op or duplicate notification)
+  - **Multiple clients join simultaneously**: server.clients_mutex prevents race conditions
+  - **Channel name case sensitivity**: Channels are case-sensitive (#Test ≠ #test)
+  - **Empty channel**: First joiner creates channel; channel destroyed when last member leaves
+  - **Nick sorting**: Must match Python `sorted()` behavior — Odin uses bubble sort (lines 165-171 in replies.odin)
+
+---
+
+### PART — Leave Channel
+
+- **Input bytes**: `PART <channel> [:<reason>]\r\n`
+  - Example (no reason): `PART #test\r\n`
+  - Example (with reason): `PART #test :Goodbye\r\n`
+  - Reason is optional trailing parameter
+
+- **Behavior**:
+  - Server parses PART command and extracts channel name parameter
+  - Optional: Extract reason from trailing parameter (if present)
+  - Lock server.clients_mutex (thread safety)
+  - Validate channel exists in server.channels map
+  - If channel doesn't exist → ERR_NOSUCHCHANNEL
+  - Validate client is member of channel via channel_is_member
+  - If client not in channel → ERR_NOTONCHANNEL
+  - If valid:
+    - Format PART message with optional reason: `:<nick>!<nick>@localhost PART <channel> [:<reason>]\r\n`
+    - Broadcast PART echo to ALL channel members (including leaver) via server_broadcast_to_channel
+    - Remove client from channel.members via channel_remove_member
+    - Remove channel from client.channels via client_leave_channel
+    - If channel is now empty → destroy channel and remove from server.channels
+  - Unlock server.clients_mutex
+
+- **Output (success — with reason)**:
+  - **PART echo**: `:<nick>!<nick>@localhost PART <channel> :<reason>\r\n`
+  - Example: `:alice!alice@localhost PART #test :Goodbye\r\n`
+  - Format: prefix = `nick!nick@localhost`, command = `PART`, params = `[channel]`, trailing = reason
+  - Sent to leaver AND all remaining members
+
+- **Output (success — no reason)**:
+  - **PART echo**: `:<nick>!<nick>@localhost PART <channel>\r\n`
+  - Example: `:alice!alice@localhost PART #test\r\n`
+  - Format: prefix = `nick!nick@localhost`, command = `PART`, params = `[channel]`, no trailing
+  - Sent to leaver AND all remaining members
+
+- **Output (error — channel doesn't exist)**:
+  - **ERR_NOSUCHCHANNEL (403)**: `:server 403 <nick> <channel> :No such channel\r\n`
+  - Example: `:server 403 alice #nonexistent :No such channel\r\n`
+  - Format: code 403, params = `[channel]`, trailing = "No such channel"
+  - State: No change
+
+- **Output (error — client not in channel)**:
+  - **ERR_NOTONCHANNEL (442)**: `:server 442 <nick> <channel> :You're not on that channel\r\n`
+  - Example: `:server 442 alice #test :You're not on that channel\r\n`
+  - Format: code 442, params = `[channel]`, trailing = "You're not on that channel"
+  - State: No change
+
+- **State changes**:
+  - Success path:
+    - `channel.members[client]`: true → deleted
+    - `client.channels[channel_name]`: true → deleted
+    - `server.channels[channel_name]`: ^Channel → deleted (if channel now empty)
+  - Error path: No state changes
+
+- **Test ref**:
+  - `features/channels.feature`:
+    - Lines 31-36: User leaves channel with reason
+    - Lines 42-44: PART from non-existent channel (ERR_NOSUCHCHANNEL)
+    - Lines 46-49: PART from channel user is not in (ERR_NOTONCHANNEL)
+  - `tests/steps/channels_steps.py`:
+    - Lines 25-28: client_sends_part_with_reason step
+    - Lines 37-40: client_sends_part step (no reason)
+    - Lines 68-72: ERR_NOSUCHCHANNEL verification
+    - Lines 75-79: ERR_NOTONCHANNEL verification
+  - `tests/mock_irc_server.py`:
+    - Lines 175-230: process_part (full PART logic)
+    - Lines 205-208: PART message formatting (with/without reason)
+  - `tests/server_backend.py`:
+    - Lines 185-208: MockBackend.send_part (feeds leaver and member responses)
+
+- **Skeleton ref**:
+  - `src/handlers.odin`:
+    - Lines 197-252: handle_part proc
+    - Lines 199-203: Parameter validation
+    - Lines 205-221: Channel and membership validation
+    - Lines 223-238: PART echo formatting (with optional reason)
+    - Lines 240-241: Broadcast
+    - Lines 243-251: Client removal and channel cleanup
+  - `src/channel.odin`:
+    - Lines 30-35: channel_remove_member proc (returns bool for empty check)
+    - Lines 37-40: channel_is_member proc
+    - Lines 19-23: channel_destroy proc
+  - `src/client.odin`:
+    - Lines 176-180: client_leave_channel proc
+  - `src/replies.odin`:
+    - Lines 208-214: send_err_notonchannel proc
+
+- **Edge cases**:
+  - **PART with empty reason**: `PART #test :\r\n` → empty trailing is valid, treated as no reason
+  - **PART from channel doesn't clean up nickname**: Client can PART all channels but remain connected
+  - **Last member leaves**: Channel is destroyed and removed from server.channels
+  - **PART reason with `:` inside**: Trailing parameter can contain `:` (e.g., `:Reason: leaving`)
+  - **Client leaves multiple channels**: Client.channels map tracks all joined channels
+
+---
+
+## Message Format Alignment — Channels Feature
+
+### JOIN Echo Format
+- **Mock produces**: `f":{nick}!{nick}@localhost JOIN {channel}\r\n"` (line 156, mock_irc_server.py)
+- **Odin produces**: `message_format(&join_msg)` where:
+  - `join_msg.prefix = fmt.aprintf("%s!%s@localhost", client.nickname, client.nickname)` (line 179, handlers.odin)
+  - `join_msg.command = "JOIN"` (line 181, handlers.odin)
+  - `join_msg.params = [channel_name]` (line 184, handlers.odin)
+  - No trailing parameter
+- **Alignment**: ✅ ALIGNED — `message_format` produces `:<prefix> <command> <params[0]>\r\n`
+
+### RPL_NAMREPLY Format (353)
+- **Mock produces**: `f":server 353 {nick} = {channel} :{all_nicks}\r\n"` (line 160, mock_irc_server.py)
+  - Nicks sorted via `sorted([self.clients[c]["nick"] for c in self.channels[channel]])` (line 159)
+- **Odin produces**: `format_reply(server, client, RPL_NAMREPLY, []string{"=", channel.name}, names_list)` (line 187, replies.odin)
+  - Nicks sorted via bubble sort (lines 165-171, replies.odin)
+  - `format_reply` produces `:server 353 <nick> <params[0]> <params[1]> :<trailing>\r\n` (lines 103-125, replies.odin)
+- **Alignment**: ✅ ALIGNED — Both produce `:server 353 <nick> = <channel> :<sorted nicks>\r\n`
+- **Sorting**: Python `sorted()` == lexicographic, Odin bubble sort == lexicographic (string comparison via `>`)
+
+### RPL_ENDOFNAMES Format (366)
+- **Mock produces**: `f":server 366 {nick} {channel} :End of /NAMES list\r\n"` (line 162, mock_irc_server.py)
+- **Odin produces**: `format_reply(server, client, RPL_ENDOFNAMES, []string{channel_name}, "End of /NAMES list")` (line 195, replies.odin)
+  - `format_reply` produces `:server 366 <nick> <params[0]> :<trailing>\r\n`
+- **Alignment**: ✅ ALIGNED — Both produce `:server 366 <nick> <channel> :End of /NAMES list\r\n`
+
+### PART Message Format (with reason)
+- **Mock produces**: `f":{nick}!{nick}@localhost PART {channel} :{reason}\r\n"` (line 206, mock_irc_server.py)
+- **Odin produces**: `message_format(&part_msg)` where:
+  - `part_msg.prefix = fmt.aprintf("%s!%s@localhost", client.nickname, client.nickname)` (line 225, handlers.odin)
+  - `part_msg.command = "PART"` (line 227, handlers.odin)
+  - `part_msg.params = [channel_name]` (line 230, handlers.odin)
+  - `part_msg.trailing = message.trailing` (if reason provided, line 234, handlers.odin)
+- **Alignment**: ✅ ALIGNED — `message_format` produces `:<prefix> <command> <params[0]> :<trailing>\r\n`
+
+### PART Message Format (no reason)
+- **Mock produces**: `f":{nick}!{nick}@localhost PART {channel}\r\n"` (line 208, mock_irc_server.py)
+- **Odin produces**: `message_format(&part_msg)` where trailing is empty (line 234 skipped if no reason)
+- **Alignment**: ✅ ALIGNED — `message_format` omits ` :<trailing>` section when `len(message.trailing) == 0` (line 132, message.odin)
+
+### ERR_NOSUCHCHANNEL Format (403)
+- **Mock produces**: `f":server 403 {nick} {channel} :No such channel\r\n"` (line 136, mock_irc_server.py for JOIN, line 192 for PART)
+- **Odin produces**: `format_reply(server, client, ERR_NOSUCHCHANNEL, []string{channel_name}, "No such channel")` (line 202, replies.odin)
+- **Alignment**: ✅ ALIGNED — Both produce `:server 403 <nick> <channel> :No such channel\r\n`
+
+### ERR_NOTONCHANNEL Format (442)
+- **Mock produces**: `f":server 442 {nick} {channel} :You're not on that channel\r\n"` (line 199, mock_irc_server.py)
+- **Odin produces**: `format_reply(server, client, ERR_NOTONCHANNEL, []string{channel_name}, "You're not on that channel")` (line 210, replies.odin)
+- **Alignment**: ✅ ALIGNED — Both produce `:server 442 <nick> <channel> :You're not on that channel\r\n`
+
+---
+
+## ServerBackend Interface Gaps — CRITICAL FOR S6
+
+### Current State
+- **ServerBackend base class** (server_backend.py, lines 6-69):
+  - Has: `setup_client`, `setup_registered_client`, `send_nick`, `send_user`, `send_raw`
+  - Missing: `send_join`, `send_part`, `get_client_channels`
+
+- **MockBackend** (server_backend.py, lines 71-224):
+  - Has: `send_join` (lines 161-183), `send_part` (lines 185-208), `get_client_channels` (lines 210-223)
+  - Status: ✅ COMPLETE — All channel methods implemented
+
+- **RealBackend** (server_backend.py, lines 226-364):
+  - Has: Connection-related methods only
+  - Missing: `send_join`, `send_part`, `get_client_channels`
+  - Status: ⚠️ INCOMPLETE — Needs channel methods for S6
+
+### Required Changes for S6
+1. **Add to ServerBackend base class** (abstract interface):
+   ```python
+   def send_join(self, client_name, channel):
+       raise NotImplementedError
+
+   def send_part(self, client_name, channel, reason=None):
+       raise NotImplementedError
+
+   def get_client_channels(self, client_name):
+       raise NotImplementedError
+   ```
+
+2. **Implement in RealBackend**:
+   - `send_join`: Send `JOIN <channel>\r\n`, read JOIN echo + RPL_NAMREPLY + RPL_ENDOFNAMES
+   - `send_part`: Send `PART <channel> [:<reason>]\r\n`, read PART echo
+   - `get_client_channels`: Query server state (may need new server endpoint or client-side tracking)
+
+3. **Multi-client notification handling**:
+   - When bob joins #lobby where alice is, alice MUST receive bob's JOIN echo
+   - RealBackend needs to read responses for OTHER clients (not just the sender)
+   - **This is the hardest S6 challenge** — requires polling multiple sockets
+   - Possible solutions:
+     - Read ALL client sockets after every operation (slow but simple)
+     - Use separate read threads per client (complex threading)
+     - Use `select()` on all client sockets (best performance)
+
+### S6 Integration Strategy
+- **Phase 1**: Add `send_join`, `send_part`, `get_client_channels` stubs to RealBackend
+- **Phase 2**: Implement sender-side (client who sent JOIN/PART gets responses)
+- **Phase 3**: Implement observer-side (other clients in channel get notifications)
+- **Phase 4**: Handle edge cases (empty channels, simultaneous joins, etc.)
+
+---
+
+## Conflict Analysis Summary — Channels Feature
+
+All clauses are **aligned** — Python tests and Odin skeleton are compatible:
+
+- **JOIN command**: Tests expect validation (# prefix), channel creation, membership, JOIN echo broadcast, NAMES list. Skeleton provides `validate_channel_name`, `channel_create`, `channel_add_member`, `server_broadcast_to_channel`, `send_rpl_namreply`, `send_rpl_endofnames`.
+- **PART command**: Tests expect channel existence check, membership check, PART echo broadcast, channel cleanup. Skeleton provides `channel_is_member`, `channel_remove_member`, `channel_destroy`, `server_broadcast_to_channel`.
+- **Message formats**: Tests expect exact byte sequences. Skeleton uses `message_format` and `format_reply` which produce matching output.
+- **Nick sorting**: Tests use Python `sorted()`, skeleton uses bubble sort — both lexicographic.
+- **Multi-client notification**: Tests feed responses to multiple clients via `member_responses` dict. Skeleton uses `server_broadcast_to_channel` to iterate all channel members.
+- **Error codes**: Tests assert 403 (ERR_NOSUCHCHANNEL) and 442 (ERR_NOTONCHANNEL). Skeleton provides matching constants and send functions.
+
+**One gap identified**: RealBackend missing channel methods for S6 — will need implementation before integration tests can run.
+
+No conflicts detected. Contract is ready for Stage 5 (Implementation).
+
+---
+
+## Implementation Checklist (Stage 5) — Channels Feature
+
+When implementing Odin procs, ensure compliance with:
+
+- [ ] JOIN validates channel name (must start with #)
+- [ ] JOIN creates channel if it doesn't exist
+- [ ] JOIN adds client to channel.members and channel to client.channels
+- [ ] JOIN echo broadcast to ALL members (including joiner) uses exact format `:<nick>!<nick>@localhost JOIN <channel>\r\n`
+- [ ] RPL_NAMREPLY nicks are sorted lexicographically (bubble sort in send_rpl_namreply)
+- [ ] RPL_NAMREPLY format is `:server 353 <nick> = <channel> :<nicks>\r\n`
+- [ ] RPL_ENDOFNAMES format is `:server 366 <nick> <channel> :End of /NAMES list\r\n`
+- [ ] PART validates channel exists (ERR_NOSUCHCHANNEL if not)
+- [ ] PART validates client membership (ERR_NOTONCHANNEL if not member)
+- [ ] PART echo includes optional reason as trailing parameter
+- [ ] PART echo format (with reason) is `:<nick>!<nick>@localhost PART <channel> :<reason>\r\n`
+- [ ] PART echo format (no reason) is `:<nick>!<nick>@localhost PART <channel>\r\n`
+- [ ] PART broadcast to ALL members (including leaver)
+- [ ] PART removes client from channel.members and channel from client.channels
+- [ ] PART destroys empty channels and removes from server.channels
+- [ ] All channel operations hold server.clients_mutex for thread safety
+- [ ] ERR_NOSUCHCHANNEL format is `:server 403 <nick> <channel> :No such channel\r\n`
+- [ ] ERR_NOTONCHANNEL format is `:server 442 <nick> <channel> :You're not on that channel\r\n`
+
+---
+
+**Contract Status**: ✅ AGREED — Ready for Stage 5 Implementation
+
+**Signed**: Stage 4 Agent (Contract Agreement)
+**Date**: 2026-02-06 (Channels feature appended)

@@ -24,7 +24,7 @@
       - `irc-zco` S7 Retro — ✅ complete (analysis done, improvements applied)
     - **Feature: Channels** `irc-243`
       - `irc-qtd` S2 Keyword TDD — ✅ complete (12 TDD cycles, 12 new unit tests, 7 BDD scenarios)
-      - `irc-a2y` S3 Architecture — waiting
+      - `irc-a2y` S3 Architecture — ✅ complete (Channel struct, 10 decisions, full handler impls)
       - `irc-5jw` S4 Contract — waiting
       - `irc-uv1` S5 Implementation — waiting
       - `irc-q9d` S6 Integration — waiting
