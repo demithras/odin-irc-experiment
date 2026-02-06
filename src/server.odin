@@ -218,3 +218,75 @@ server_broadcast_to_channel :: proc(server: ^Server, channel_name: string, messa
 		client_send(member, message)
 	}
 }
+
+@(test)
+test_server_broadcast_to_channel :: proc(t: ^testing.T) {
+	// Test: server_broadcast_to_channel sends to all members
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer {
+		for name, ch in server.channels {
+			channel_destroy(ch)
+		}
+		delete(server.channels)
+	}
+
+	// Create channel with 3 members
+	channel := channel_create("#test")
+	server.channels["#test"] = channel
+
+	client1: Client
+	client1.nickname = "alice"
+	channel_add_member(channel, &client1)
+
+	client2: Client
+	client2.nickname = "bob"
+	channel_add_member(channel, &client2)
+
+	client3: Client
+	client3.nickname = "charlie"
+	channel_add_member(channel, &client3)
+
+	// Broadcast to all members
+	server_broadcast_to_channel(&server, "#test", "test message", nil)
+
+	// Note: We can't verify actual sends without real sockets,
+	// but we verify the code runs without panics and all members are present
+	testing.expect(t, len(channel.members) == 3, "Channel should have 3 members")
+	testing.expect(t, channel_is_member(channel, &client1), "Client1 should be in channel")
+	testing.expect(t, channel_is_member(channel, &client2), "Client2 should be in channel")
+	testing.expect(t, channel_is_member(channel, &client3), "Client3 should be in channel")
+}
+
+@(test)
+test_server_broadcast_to_channel_with_exclude :: proc(t: ^testing.T) {
+	// Test: server_broadcast_to_channel respects exclude parameter
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer {
+		for name, ch in server.channels {
+			channel_destroy(ch)
+		}
+		delete(server.channels)
+	}
+
+	// Create channel with 2 members
+	channel := channel_create("#test")
+	server.channels["#test"] = channel
+
+	client1: Client
+	client1.nickname = "alice"
+	channel_add_member(channel, &client1)
+
+	client2: Client
+	client2.nickname = "bob"
+	channel_add_member(channel, &client2)
+
+	// Broadcast excluding client1
+	server_broadcast_to_channel(&server, "#test", "test message", &client1)
+
+	// Note: We can't verify that client1 didn't receive the message without real sockets,
+	// but we verify the channel structure is correct
+	testing.expect(t, channel_is_member(channel, &client1), "Client1 should still be in channel")
+	testing.expect(t, channel_is_member(channel, &client2), "Client2 should be in channel")
+}

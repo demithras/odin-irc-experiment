@@ -277,3 +277,294 @@ dispatch_command :: proc(server: ^Server, client: ^Client, message: ^Message) {
 		// Unknown command - ignore for now
 	}
 }
+
+// ===== CHANNELS FEATURE TESTS =====
+
+@(test)
+test_handle_join_valid :: proc(t: ^testing.T) {
+	// Test: handle_join with valid channel, first user
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer {
+		for name, ch in server.channels {
+			channel_destroy(ch)
+		}
+		delete(server.channels)
+		delete(server.nicknames)
+	}
+
+	client: Client
+	client.nickname = "alice"
+	client.username = "alice"
+	client.registration = .Registered
+	client.channels = make(map[string]bool)
+	defer delete(client.channels)
+
+	msg, _ := message_parse("JOIN #test\r\n")
+	defer delete(msg.params)
+
+	handle_join(&server, &client, &msg)
+
+	// Verify channel created
+	testing.expect(t, "#test" in server.channels, "Channel should be created")
+
+	// Verify client added to channel
+	channel := server.channels["#test"]
+	testing.expect(t, channel_is_member(channel, &client), "Client should be in channel")
+
+	// Verify client tracks channel
+	testing.expect(t, "#test" in client.channels, "Client should track channel membership")
+}
+
+@(test)
+test_handle_join_invalid_channel_name :: proc(t: ^testing.T) {
+	// Test: handle_join with invalid channel name (no # prefix)
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer delete(server.channels)
+	defer delete(server.nicknames)
+
+	client: Client
+	client.nickname = "alice"
+	client.username = "alice"
+	client.registration = .Registered
+	client.channels = make(map[string]bool)
+	defer delete(client.channels)
+
+	msg, _ := message_parse("JOIN invalid\r\n")
+	defer delete(msg.params)
+
+	handle_join(&server, &client, &msg)
+
+	// Verify channel NOT created
+	testing.expect(t, len(server.channels) == 0, "Channel should not be created for invalid name")
+
+	// Verify client NOT added to any channel
+	testing.expect(t, len(client.channels) == 0, "Client should not be in any channel")
+
+	// Note: ERR_NOSUCHCHANNEL would be sent but we can't verify without real socket
+}
+
+@(test)
+test_handle_join_second_user :: proc(t: ^testing.T) {
+	// Test: handle_join with second user joining existing channel
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer {
+		for name, ch in server.channels {
+			channel_destroy(ch)
+		}
+		delete(server.channels)
+		delete(server.nicknames)
+	}
+
+	client1: Client
+	client1.nickname = "alice"
+	client1.username = "alice"
+	client1.registration = .Registered
+	client1.channels = make(map[string]bool)
+	defer delete(client1.channels)
+
+	client2: Client
+	client2.nickname = "bob"
+	client2.username = "bob"
+	client2.registration = .Registered
+	client2.channels = make(map[string]bool)
+	defer delete(client2.channels)
+
+	// First user joins
+	msg1, _ := message_parse("JOIN #test\r\n")
+	defer delete(msg1.params)
+	handle_join(&server, &client1, &msg1)
+
+	// Second user joins
+	msg2, _ := message_parse("JOIN #test\r\n")
+	defer delete(msg2.params)
+	handle_join(&server, &client2, &msg2)
+
+	// Verify both clients in channel
+	channel := server.channels["#test"]
+	testing.expect(t, channel_is_member(channel, &client1), "Client1 should be in channel")
+	testing.expect(t, channel_is_member(channel, &client2), "Client2 should be in channel")
+	testing.expect(t, len(channel.members) == 2, "Channel should have 2 members")
+
+	// Verify both clients track channel
+	testing.expect(t, "#test" in client1.channels, "Client1 should track channel")
+	testing.expect(t, "#test" in client2.channels, "Client2 should track channel")
+}
+
+@(test)
+test_handle_part_successful :: proc(t: ^testing.T) {
+	// Test: handle_part with valid channel and membership
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer {
+		for name, ch in server.channels {
+			channel_destroy(ch)
+		}
+		delete(server.channels)
+		delete(server.nicknames)
+	}
+
+	client: Client
+	client.nickname = "alice"
+	client.username = "alice"
+	client.registration = .Registered
+	client.channels = make(map[string]bool)
+	defer delete(client.channels)
+
+	// Join channel first
+	msg_join, _ := message_parse("JOIN #test\r\n")
+	defer delete(msg_join.params)
+	handle_join(&server, &client, &msg_join)
+
+	// Verify joined
+	testing.expect(t, "#test" in server.channels, "Channel should exist")
+	testing.expect(t, "#test" in client.channels, "Client should be in channel")
+
+	// Now part with reason
+	msg_part, _ := message_parse("PART #test :Goodbye\r\n")
+	defer delete(msg_part.params)
+	handle_part(&server, &client, &msg_part)
+
+	// Verify client removed
+	testing.expect(t, !("#test" in client.channels), "Client should not track channel after PART")
+
+	// Verify channel destroyed (was last member)
+	testing.expect(t, !("#test" in server.channels), "Channel should be destroyed when empty")
+}
+
+@(test)
+test_handle_part_nonexistent_channel :: proc(t: ^testing.T) {
+	// Test: handle_part with non-existent channel
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer delete(server.channels)
+	defer delete(server.nicknames)
+
+	client: Client
+	client.nickname = "alice"
+	client.username = "alice"
+	client.registration = .Registered
+	client.channels = make(map[string]bool)
+	defer delete(client.channels)
+
+	msg, _ := message_parse("PART #nonexistent\r\n")
+	defer delete(msg.params)
+
+	handle_part(&server, &client, &msg)
+
+	// No state changes should happen
+	testing.expect(t, len(server.channels) == 0, "No channels should exist")
+	testing.expect(t, len(client.channels) == 0, "Client should not be in any channel")
+
+	// Note: ERR_NOSUCHCHANNEL would be sent but we can't verify without real socket
+}
+
+@(test)
+test_handle_part_not_in_channel :: proc(t: ^testing.T) {
+	// Test: handle_part when client is not in the channel
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer {
+		for name, ch in server.channels {
+			channel_destroy(ch)
+		}
+		delete(server.channels)
+		delete(server.nicknames)
+	}
+
+	client1: Client
+	client1.nickname = "alice"
+	client1.username = "alice"
+	client1.registration = .Registered
+	client1.channels = make(map[string]bool)
+	defer delete(client1.channels)
+
+	client2: Client
+	client2.nickname = "bob"
+	client2.username = "bob"
+	client2.registration = .Registered
+	client2.channels = make(map[string]bool)
+	defer delete(client2.channels)
+
+	// Alice joins channel
+	msg_join, _ := message_parse("JOIN #test\r\n")
+	defer delete(msg_join.params)
+	handle_join(&server, &client1, &msg_join)
+
+	// Bob tries to part without joining
+	msg_part, _ := message_parse("PART #test\r\n")
+	defer delete(msg_part.params)
+	handle_part(&server, &client2, &msg_part)
+
+	// Verify channel still exists with alice
+	testing.expect(t, "#test" in server.channels, "Channel should still exist")
+	channel := server.channels["#test"]
+	testing.expect(t, channel_is_member(channel, &client1), "Alice should still be in channel")
+	testing.expect(t, !channel_is_member(channel, &client2), "Bob should not be in channel")
+
+	// Note: ERR_NOTONCHANNEL would be sent to bob but we can't verify without real socket
+}
+
+@(test)
+test_handle_part_channel_destroyed_when_empty :: proc(t: ^testing.T) {
+	// Test: handle_part destroys channel when last member leaves
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer {
+		for name, ch in server.channels {
+			channel_destroy(ch)
+		}
+		delete(server.channels)
+		delete(server.nicknames)
+	}
+
+	client1: Client
+	client1.nickname = "alice"
+	client1.username = "alice"
+	client1.registration = .Registered
+	client1.channels = make(map[string]bool)
+	defer delete(client1.channels)
+
+	client2: Client
+	client2.nickname = "bob"
+	client2.username = "bob"
+	client2.registration = .Registered
+	client2.channels = make(map[string]bool)
+	defer delete(client2.channels)
+
+	// Both join channel
+	msg_join1, _ := message_parse("JOIN #test\r\n")
+	defer delete(msg_join1.params)
+	handle_join(&server, &client1, &msg_join1)
+
+	msg_join2, _ := message_parse("JOIN #test\r\n")
+	defer delete(msg_join2.params)
+	handle_join(&server, &client2, &msg_join2)
+
+	// Verify channel has 2 members
+	testing.expect(t, len(server.channels["#test"].members) == 2, "Channel should have 2 members")
+
+	// Alice parts - channel should still exist
+	msg_part1, _ := message_parse("PART #test\r\n")
+	defer delete(msg_part1.params)
+	handle_part(&server, &client1, &msg_part1)
+
+	testing.expect(t, "#test" in server.channels, "Channel should exist after first PART")
+	testing.expect(t, len(server.channels["#test"].members) == 1, "Channel should have 1 member")
+
+	// Bob parts - channel should be destroyed
+	msg_part2, _ := message_parse("PART #test\r\n")
+	defer delete(msg_part2.params)
+	handle_part(&server, &client2, &msg_part2)
+
+	testing.expect(t, !("#test" in server.channels), "Channel should be destroyed when last member leaves")
+}

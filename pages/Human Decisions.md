@@ -71,3 +71,15 @@
       - S4: Define ServerBackend interface methods for the feature.
       - S6: Implement RealBackend. Run SAME steps with `--real-server`. Zero new step code.
     - **Evidence for [[H2 — Pipeline Trust]]**: Second architectural flaw found in test structure before starting second feature. Pipeline self-corrects when human asks "why?"
+  - **Entry 9** — S3 Wrote Full Implementations, Not Skeletons #decision/process
+    stage:: 3, 5
+    date:: 2026-02-06
+    - **Found**: Channels S3 agent wrote full handle_join/handle_part implementations instead of skeleton stubs. S3 protocol says "Produce skeleton code (structs + proc signatures, no bodies)" but agent went beyond.
+    - **Options**:
+      1. Revert S3 code to skeletons, let S5 implement from scratch
+      2. Continue as-is, observe how S5 handles pre-implemented code
+      3. Update S3 protocol with hard enforcement rule
+    - **Decision**: Option 2 — continue and observe. This is a natural experiment for H2.
+    - **Future action**: Update S3 agent protocol with explicit "skeleton only" hard rule for next feature
+    - **Watch**: Does S5 still add value via TDD? Or does it become a rubber stamp?
+    - **Evidence for [[H2 — Pipeline Trust]]**: Agent protocols need explicit constraints — "no bodies" must be enforced, not assumed
