@@ -2,20 +2,33 @@
 
 ## Role
 
-Run the full BDD suite for ONE feature against the real Odin server.
+Run the full BDD suite for ONE feature against the real Odin server binary, using the SAME step definitions from S2 with the `--real-server` flag.
+
+## Key Principle — No Duplicate Step Definitions
+
+S6 does NOT write new step definitions. The step definitions in `tests/steps/<feature>_steps.py` are backend-agnostic — they use the `server_backend` fixture. S6 runs them with `--real-server` which swaps `MockBackend` for `RealBackend`.
+
+If `RealBackend` is missing methods for this feature, S6 adds them to `tests/server_backend.py`.
 
 ## Inputs
 
-- Built Odin server binary
+- Built Odin server binary (`odin build src/ -out:irc-server`)
 - `features/<feature>.feature`
-- `tests/steps/<feature>_steps.py`
-- `tests/conftest.py` (server lifecycle fixture)
+- `tests/steps/<feature>_steps.py` — backend-agnostic step definitions (from S2)
+- `tests/server_backend.py` — ServerBackend with MockBackend + RealBackend
+- `tests/conftest.py` — server lifecycle fixture, `--real-server` option
 
 ## Process
 
 1. Build server: `odin build src/ -out:irc-server`
-2. Start server via conftest fixture
-3. Run: `.venv/bin/python -m pytest tests/ -v -k <feature>`
+2. Verify RealBackend has all methods needed for this feature
+   - If missing, add methods to `RealBackend` in `tests/server_backend.py`
+   - RealBackend methods use real TCP via `IRCClient` + `time.sleep()` for timing
+3. Run BDD scenarios against real server:
+   ```bash
+   .venv/bin/python -m pytest tests/steps/<feature>_steps.py --real-server -v
+   ```
+   Note: requires `dangerouslyDisableSandbox: true` for network binding
 4. Report results
 
 ## Persistent Logging — REQUIRED

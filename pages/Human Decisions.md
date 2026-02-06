@@ -49,3 +49,25 @@
     - **Decision**: Orchestrator must verify log artifacts exist before closing beads
     - **See**: [[Stage 2 — Traceability Gap]]
     - **Evidence for [[H3 — Logseq Traceability]]**: Traceability requires explicit artifact creation, not implicit handoffs
+  - **Entry 7** — S2 Redesign: Extract MockServer, Don't Meta-Test #decision/architecture
+    stage:: 2
+    date:: 2026-02-06
+    - **Found**: Step definitions in `connection_steps.py` contain ~150 lines of mock orchestration logic (conditional branching, state tracking with `_nick_sent`/`_user_sent`, protocol simulation). This logic was never TDD'd — only `IRCClient` helper was tested.
+    - **Human proposal**: "Meta-tests" — tests that test step definition functions directly (tests that test tests)
+    - **Analysis** (`/meta` CLEAR framework): Four options scored. Meta-tests (45%) create "turtles all the way down" paradox. Extracting logic into testable `MockIRCServer` class (82%) is the standard fix for "too much logic in glue code".
+    - **Decision**: Option B — Extract `MockIRCServer` class from step definitions, TDD it, keep step definitions as thin glue (~5 lines each)
+    - **S2 protocol updated**: Agent now produces 3 TDD artifacts: `MockIRCServer` (TDD'd), `IRCClient` (TDD'd), thin step definitions (no logic)
+    - **Action**: Refactor existing Connection tests retroactively to validate approach
+    - **Evidence for [[H2 — Pipeline Trust]]**: First full iteration revealed architectural flaw in test structure. Retro analysis (human + `/meta`) improved the protocol before second iteration.
+  - **Entry 8** — Unify S2 and S6: ServerBackend Abstraction #decision/architecture
+    stage:: 2, 4, 6
+    date:: 2026-02-06
+    - **Found**: S2 and S6 produce completely separate step definition files for the same Gherkin feature. Mock step defs don't carry over to integration. Changes to one don't propagate. Two parallel worlds.
+    - **Human insight**: "What's the point of mocks and tests for mocks if they use different files?"
+    - **Analysis** (`/meta` CLEAR framework): Four options scored. ServerBackend abstraction (85%) unifies step definitions behind swappable backend. S2 thinner (78%) drops mock BDD runs entirely. Keep duplicates (30%) is unmaintainable at scale.
+    - **Decision**: Option A — Create `ServerBackend` interface with `MockBackend` and `RealBackend`. One set of step definitions per feature. Fixture swap via `--real-server` flag.
+    - **Impact on pipeline**:
+      - S2: TDD MockIRCServer + MockBackend + IRCClient. Write ONE set of step definitions.
+      - S4: Define ServerBackend interface methods for the feature.
+      - S6: Implement RealBackend. Run SAME steps with `--real-server`. Zero new step code.
+    - **Evidence for [[H2 — Pipeline Trust]]**: Second architectural flaw found in test structure before starting second feature. Pipeline self-corrects when human asks "why?"

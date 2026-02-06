@@ -1,0 +1,299 @@
+"""ServerBackend abstraction for unified IRC server testing."""
+import select
+import time
+
+
+class ServerBackend:
+    """Abstract interface for IRC server interaction in tests."""
+
+    def setup_client(self, client_name):
+        """Set up a client connection.
+
+        Args:
+            client_name: Unique identifier for the client
+
+        Returns:
+            IRCClient instance
+        """
+        raise NotImplementedError
+
+    def setup_registered_client(self, client_name):
+        """Set up a client that is fully registered.
+
+        Args:
+            client_name: Unique identifier for the client
+
+        Returns:
+            IRCClient instance
+        """
+        raise NotImplementedError
+
+    def send_nick(self, client_name, nickname):
+        """Send NICK command for a client.
+
+        Args:
+            client_name: Client identifier
+            nickname: Desired nickname
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        raise NotImplementedError
+
+    def send_user(self, client_name, username, mode, unused, realname):
+        """Send USER command for a client.
+
+        Args:
+            client_name: Client identifier
+            username: Username
+            mode: User mode
+            unused: Unused parameter
+            realname: Real name
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        raise NotImplementedError
+
+    def send_raw(self, client_name, raw_command):
+        """Send raw IRC command for a client.
+
+        Args:
+            client_name: Client identifier
+            raw_command: Raw command string (without CRLF)
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        raise NotImplementedError
+
+
+class MockBackend(ServerBackend):
+    """Uses MockIRCServer — fast, no network."""
+
+    def __init__(self):
+        """Initialize the mock backend."""
+        from tests.mock_irc_server import MockIRCServer
+        self.mock_server = MockIRCServer()
+        self.clients = {}  # client_name -> IRCClient
+
+    def setup_client(self, client_name):
+        """Set up a client connection.
+
+        Args:
+            client_name: Unique identifier for the client
+
+        Returns:
+            IRCClient instance
+        """
+        from tests.irc_client import IRCClient
+        client = IRCClient(client_name)
+        self.mock_server.register_client(client_name)
+        self.clients[client_name] = client
+        return client
+
+    def setup_registered_client(self, client_name):
+        """Set up a client that is fully registered.
+
+        Args:
+            client_name: Unique identifier for the client
+
+        Returns:
+            IRCClient instance
+        """
+        from tests.irc_client import IRCClient
+        client = IRCClient(client_name)
+        self.mock_server.register_client(client_name)
+        self.clients[client_name] = client
+
+        # Register with NICK and USER
+        self.mock_server.process_nick(client_name, client_name)
+        responses = self.mock_server.process_user(client_name, client_name, "0", "*", f"{client_name} User")
+
+        # Feed welcome responses to client
+        if responses:
+            client.feed_responses(responses)
+
+        return client
+
+    def send_nick(self, client_name, nickname):
+        """Send NICK command for a client.
+
+        Args:
+            client_name: Client identifier
+            nickname: Desired nickname
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        responses = self.mock_server.process_nick(client_name, nickname)
+        return responses if responses else []
+
+    def send_user(self, client_name, username, mode, unused, realname):
+        """Send USER command for a client.
+
+        Args:
+            client_name: Client identifier
+            username: Username
+            mode: User mode
+            unused: Unused parameter
+            realname: Real name
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        responses = self.mock_server.process_user(client_name, username, mode, unused, realname)
+        return responses if responses else []
+
+    def send_raw(self, client_name, raw_command):
+        """Send raw IRC command for a client.
+
+        Args:
+            client_name: Client identifier
+            raw_command: Raw command string (without CRLF)
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        responses = self.mock_server.process_raw(client_name, raw_command)
+        return responses if responses else []
+
+
+class RealBackend(ServerBackend):
+    """Uses real TCP to Odin binary."""
+
+    def __init__(self, host="localhost", port=6667):
+        """Initialize the real backend.
+
+        Args:
+            host: IRC server hostname
+            port: IRC server port
+        """
+        self.host = host
+        self.port = port
+        self.clients = {}  # client_name -> IRCClient
+
+    def setup_client(self, client_name):
+        """Set up a client connection.
+
+        Args:
+            client_name: Unique identifier for the client
+
+        Returns:
+            IRCClient instance
+        """
+        from tests.irc_client import IRCClient
+        client = IRCClient(client_name)
+        client.connect(self.host, self.port)
+        self.clients[client_name] = client
+        time.sleep(0.05)  # Small delay for connection to stabilize
+        return client
+
+    def setup_registered_client(self, client_name):
+        """Set up a client that is fully registered.
+
+        Args:
+            client_name: Unique identifier for the client
+
+        Returns:
+            IRCClient instance
+        """
+        from tests.irc_client import IRCClient
+        client = IRCClient(client_name)
+        client.connect(self.host, self.port)
+        self.clients[client_name] = client
+
+        # Register the client with NICK and USER
+        client.send_nick(client_name)
+        client.send_user(client_name, "0", "*", f"{client_name.capitalize()} User")
+
+        # Read registration replies (001, 002, 003, 004)
+        responses = self._read_responses(client, max_messages=4)
+        for msg in responses:
+            client.messages.append(msg)
+
+        time.sleep(0.05)  # Small delay for registration to complete
+        return client
+
+    def _read_responses(self, client, max_messages=4, timeout=1.0, stop_codes=None):
+        """Read responses using select() + raw recv() to avoid makefile buffering issues.
+
+        Uses socket.recv() directly instead of makefile().readline() because
+        makefile's internal buffer and select() are unaware of each other —
+        readline() consumes all socket data into Python's buffer, making
+        select() report "not ready" even when lines remain unread.
+
+        Args:
+            client: IRCClient instance
+            max_messages: Maximum number of messages to read
+            timeout: Seconds to wait for each message
+            stop_codes: List of IRC codes that stop reading early
+
+        Returns:
+            List of response strings
+        """
+        responses = []
+        buf = b""
+        for _ in range(max_messages):
+            while b"\r\n" not in buf:
+                ready, _, _ = select.select([client.socket], [], [], timeout)
+                if not ready:
+                    return responses
+                chunk = client.socket.recv(4096)
+                if not chunk:
+                    return responses
+                buf += chunk
+            line, buf = buf.split(b"\r\n", 1)
+            msg = line.decode("utf-8")
+            responses.append(msg)
+            if stop_codes and any(code in msg for code in stop_codes):
+                break
+        return responses
+
+    def send_nick(self, client_name, nickname):
+        """Send NICK command for a client.
+
+        Args:
+            client_name: Client identifier
+            nickname: Desired nickname
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        client = self.clients[client_name]
+        client.send_nick(nickname)
+        time.sleep(0.05)  # Allow server to process
+        return self._read_responses(client, stop_codes=["431", "432", "433"])
+
+    def send_user(self, client_name, username, mode, unused, realname):
+        """Send USER command for a client.
+
+        Args:
+            client_name: Client identifier
+            username: Username
+            mode: User mode
+            unused: Unused parameter
+            realname: Real name
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        client = self.clients[client_name]
+        client.send_user(username, mode, unused, realname)
+        time.sleep(0.05)  # Allow server to process
+        return self._read_responses(client, stop_codes=["461", "462"])
+
+    def send_raw(self, client_name, raw_command):
+        """Send raw IRC command for a client.
+
+        Args:
+            client_name: Client identifier
+            raw_command: Raw command string (without CRLF)
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        client = self.clients[client_name]
+        client.send_raw(raw_command)
+        time.sleep(0.05)  # Allow server to process
+        return self._read_responses(client, max_messages=1)

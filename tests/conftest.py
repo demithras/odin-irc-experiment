@@ -8,6 +8,16 @@ import socket
 import os
 
 
+def pytest_addoption(parser):
+    """Add command-line options for pytest."""
+    parser.addoption(
+        "--real-server",
+        action="store_true",
+        default=False,
+        help="Run tests against real Odin IRC server"
+    )
+
+
 @pytest.fixture
 def server_config():
     """Configuration for IRC server under test."""
@@ -28,10 +38,21 @@ def client_registry():
 @pytest.fixture
 def mock_server():
     """Mock IRC server for testing."""
-    server = MagicMock()
-    # Simulate server responses
-    server.registered_clients = set()
-    return server
+    from tests.mock_irc_server import MockIRCServer
+    return MockIRCServer()
+
+
+@pytest.fixture
+def server_backend(request):
+    """Server backend abstraction - mock or real based on --real-server flag."""
+    if request.config.getoption("--real-server"):
+        # Need to ensure irc_server is running
+        port = request.getfixturevalue("irc_server")
+        from tests.server_backend import RealBackend
+        return RealBackend(host="localhost", port=port)
+    else:
+        from tests.server_backend import MockBackend
+        return MockBackend()
 
 
 @pytest.fixture(scope="function")

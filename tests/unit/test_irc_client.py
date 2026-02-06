@@ -100,3 +100,15 @@ class TestIRCClient(unittest.TestCase):
         self.assertTrue(client.has_reply_code("002"))
         self.assertTrue(client.has_reply_code("433"))
         self.assertFalse(client.has_reply_code("004"))
+
+    def test_feed_responses_adds_to_message_buffer(self):
+        """Test that feed_responses() adds messages to the buffer."""
+        client = IRCClient("alice")
+        responses = [
+            ":server 001 alice :Welcome\r\n",
+            ":server 002 alice :Your host\r\n"
+        ]
+        client.feed_responses(responses)
+        self.assertEqual(len(client.messages), 2)
+        self.assertEqual(client.messages[0], ":server 001 alice :Welcome")
+        self.assertEqual(client.messages[1], ":server 002 alice :Your host")

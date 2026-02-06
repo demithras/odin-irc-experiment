@@ -88,3 +88,14 @@ class IRCClient:
             if len(parts) >= 2 and parts[1] == code:
                 return True
         return False
+
+    def feed_responses(self, responses):
+        """Feed mock responses into the message buffer.
+
+        Args:
+            responses: List of response strings (with CRLF)
+        """
+        for response in responses:
+            # Strip CRLF and add to messages
+            message = response.rstrip('\r\n')
+            self.messages.append(message)

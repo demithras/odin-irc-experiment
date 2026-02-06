@@ -1,0 +1,115 @@
+"""Tests for ServerBackend abstraction."""
+import pytest
+from tests.server_backend import MockBackend
+
+
+def test_mock_backend_instantiation():
+    """Test that MockBackend can be instantiated."""
+    backend = MockBackend()
+    assert backend is not None
+
+
+def test_mock_backend_setup_client():
+    """Test that setup_client creates and registers a client."""
+    backend = MockBackend()
+    client = backend.setup_client("alice")
+
+    assert client is not None
+    assert client.name == "alice"
+    assert "alice" in backend.clients
+
+
+def test_mock_backend_send_nick_valid():
+    """Test send_nick with valid nickname returns empty list."""
+    backend = MockBackend()
+    backend.setup_client("alice")
+
+    responses = backend.send_nick("alice", "alice")
+
+    assert responses == []
+
+
+def test_mock_backend_send_nick_empty():
+    """Test send_nick with empty nickname returns ERR_NONICKNAMEGIVEN."""
+    backend = MockBackend()
+    backend.setup_client("alice")
+
+    responses = backend.send_nick("alice", "")
+
+    assert len(responses) == 1
+    assert "431" in responses[0]  # ERR_NONICKNAMEGIVEN
+
+
+def test_mock_backend_send_nick_duplicate():
+    """Test send_nick with duplicate nickname returns ERR_NICKNAMEINUSE."""
+    backend = MockBackend()
+    backend.setup_client("alice")
+    backend.setup_client("bob")
+
+    # Alice registers first
+    backend.send_nick("alice", "alice")
+
+    # Bob tries to use same nickname
+    responses = backend.send_nick("bob", "alice")
+
+    assert len(responses) == 1
+    assert "433" in responses[0]  # ERR_NICKNAMEINUSE
+
+
+def test_mock_backend_send_user_nick_then_user():
+    """Test registration with NICK then USER returns welcome sequence."""
+    backend = MockBackend()
+    backend.setup_client("alice")
+
+    # Send NICK first
+    nick_responses = backend.send_nick("alice", "alice")
+    assert nick_responses == []
+
+    # Send USER second - should trigger registration
+    user_responses = backend.send_user("alice", "alice", "0", "*", "Alice Smith")
+    assert len(user_responses) == 4
+    assert "001" in user_responses[0]  # RPL_WELCOME
+    assert "002" in user_responses[1]  # RPL_YOURHOST
+    assert "003" in user_responses[2]  # RPL_CREATED
+    assert "004" in user_responses[3]  # RPL_MYINFO
+
+
+def test_mock_backend_send_user_user_then_nick():
+    """Test registration with USER then NICK returns welcome sequence."""
+    backend = MockBackend()
+    backend.setup_client("bob")
+
+    # Send USER first
+    user_responses = backend.send_user("bob", "bob", "0", "*", "Bob Jones")
+    assert user_responses == []
+
+    # Send NICK second - should trigger registration
+    nick_responses = backend.send_nick("bob", "bob")
+    assert len(nick_responses) == 4
+    assert "001" in nick_responses[0]  # RPL_WELCOME
+
+
+def test_mock_backend_send_raw_incomplete_user():
+    """Test send_raw with incomplete USER returns ERR_NEEDMOREPARAMS."""
+    backend = MockBackend()
+    backend.setup_client("frank")
+
+    responses = backend.send_raw("frank", "USER frank")
+
+    assert len(responses) == 1
+    assert "461" in responses[0]  # ERR_NEEDMOREPARAMS
+
+
+def test_mock_backend_setup_registered_client():
+    """Test setup_registered_client creates and registers a client."""
+    backend = MockBackend()
+
+    client = backend.setup_registered_client("alice")
+
+    assert client is not None
+    assert client.name == "alice"
+    # Client should have received welcome sequence
+    assert client.has_reply_code("001")
+    assert client.has_reply_code("002")
+    assert client.has_reply_code("003")
+    assert client.has_reply_code("004")

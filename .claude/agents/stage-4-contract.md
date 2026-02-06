@@ -7,8 +7,10 @@ Produce a protocol contract for ONE feature — the binding agreement between Py
 ## Inputs
 
 - `src/*.odin` (skeleton) — what the server CAN do
-- `tests/steps/<feature>_steps.py` — what the tests EXPECT
-- `tests/unit/test_irc_client.py` — mock expectations
+- `tests/steps/<feature>_steps.py` — what the tests EXPECT (backend-agnostic)
+- `tests/server_backend.py` — ServerBackend interface (MockBackend + RealBackend)
+- `tests/mock_irc_server.py` — MockIRCServer (protocol spec)
+- `tests/unit/test_irc_client.py` — client expectations
 - `features/<feature>.feature` — behavioral spec
 
 ## Output
@@ -16,6 +18,8 @@ Produce a protocol contract for ONE feature — the binding agreement between Py
 - Append to `docs/contract.md` — per-command contract clauses for this feature
 - Each clause: input bytes, expected behavior, output bytes, edge cases, test reference, skeleton reference
 - Flag any conflicts between test expectations and skeleton capabilities
+- Verify `ServerBackend` interface has all methods needed for this feature
+- Verify `RealBackend` methods exist (or flag gaps for S6 to implement)
 
 ## Persistent Logging — REQUIRED
 
