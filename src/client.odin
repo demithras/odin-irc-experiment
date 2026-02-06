@@ -4,6 +4,7 @@ import "core:net"
 import "core:sync"
 import "core:testing"
 import "core:fmt"
+import "core:strings"
 
 // RegistrationState tracks client registration progress
 RegistrationState :: enum {
@@ -37,6 +38,9 @@ client_create :: proc(socket: net.TCP_Socket, hostname: string) -> ^Client {
 
 // client_destroy cleans up client resources
 client_destroy :: proc(client: ^Client) {
+	delete(client.nickname)
+	delete(client.username)
+	delete(client.realname)
 	delete(client.channels)
 	free(client)
 }
@@ -44,7 +48,7 @@ client_destroy :: proc(client: ^Client) {
 // client_set_nickname sets the client's nickname
 // Returns true if nickname is valid, false otherwise
 client_set_nickname :: proc(client: ^Client, nickname: string) -> bool {
-	client.nickname = nickname
+	client.nickname = strings.clone(nickname)
 
 	// Update registration state
 	switch client.registration {
@@ -71,17 +75,22 @@ test_client_set_nickname :: proc(t: ^testing.T) {
 	testing.expect(t, client.registration == .HaveNick, "State should be HaveNick")
 
 	// Setting nickname when HaveUser → Registered
+	// First delete the old nickname to avoid leak
+	delete(client.nickname)
 	client.registration = .HaveUser
 	result2 := client_set_nickname(&client, "bob")
 	testing.expect(t, result2, "Setting nickname should succeed")
 	testing.expect(t, client.nickname == "bob", "Nickname should be updated")
 	testing.expect(t, client.registration == .Registered, "State should be Registered")
+
+	// Cleanup
+	delete(client.nickname)
 }
 
 // client_set_userinfo sets the client's username and realname
 client_set_userinfo :: proc(client: ^Client, username: string, realname: string) {
-	client.username = username
-	client.realname = realname
+	client.username = strings.clone(username)
+	client.realname = strings.clone(realname)
 
 	// Update registration state
 	switch client.registration {
@@ -106,11 +115,18 @@ test_client_set_userinfo :: proc(t: ^testing.T) {
 	testing.expect(t, client.registration == .HaveUser, "State should be HaveUser")
 
 	// Setting userinfo when HaveNick → Registered
+	// First delete old strings to avoid leak
+	delete(client.username)
+	delete(client.realname)
 	client.registration = .HaveNick
 	client_set_userinfo(&client, "bob", "Bob Jones")
 	testing.expect(t, client.username == "bob", "Username should be updated")
 	testing.expect(t, client.realname == "Bob Jones", "Realname should be updated")
 	testing.expect(t, client.registration == .Registered, "State should be Registered")
+
+	// Cleanup
+	delete(client.username)
+	delete(client.realname)
 }
 
 // client_is_registered returns true if client has completed registration
@@ -177,4 +193,50 @@ client_join_channel :: proc(client: ^Client, channel: string) {
 client_leave_channel :: proc(client: ^Client, channel: string) {
 	// Stub - not part of Connection feature
 	delete_key(&client.channels, channel)
+}
+
+@(test)
+test_client_nickname_survives_message_destroy :: proc(t: ^testing.T) {
+	client: Client
+	client.registration = .Unregistered
+	client.channels = make(map[string]bool)
+	defer delete(client.channels)
+
+	// Parse message and set nickname
+	msg, ok := message_parse("NICK alice\r\n")
+	testing.expect(t, ok, "Parse should succeed")
+	client_set_nickname(&client, msg.params[0])
+
+	// Destroy message - this frees the params memory
+	message_destroy(&msg)
+
+	// Nickname should still be "alice" - if not cloned, this reads freed memory
+	testing.expect(t, client.nickname == "alice", "Nickname should survive message destruction")
+
+	// Cleanup cloned string
+	delete(client.nickname)
+}
+
+@(test)
+test_client_userinfo_survives_message_destroy :: proc(t: ^testing.T) {
+	client: Client
+	client.registration = .Unregistered
+	client.channels = make(map[string]bool)
+	defer delete(client.channels)
+
+	// Parse message and set userinfo
+	msg, ok := message_parse("USER alice 0 * :Alice Smith\r\n")
+	testing.expect(t, ok, "Parse should succeed")
+	client_set_userinfo(&client, msg.params[0], msg.trailing)
+
+	// Destroy message - this frees the params memory
+	message_destroy(&msg)
+
+	// Username and realname should still be intact - if not cloned, this reads freed memory
+	testing.expect(t, client.username == "alice", "Username should survive message destruction")
+	testing.expect(t, client.realname == "Alice Smith", "Realname should survive message destruction")
+
+	// Cleanup cloned strings
+	delete(client.username)
+	delete(client.realname)
 }

@@ -83,3 +83,11 @@
     - **Future action**: Update S3 agent protocol with explicit "skeleton only" hard rule for next feature
     - **Watch**: Does S5 still add value via TDD? Or does it become a rubber stamp?
     - **Evidence for [[H2 — Pipeline Trust]]**: Agent protocols need explicit constraints — "no bodies" must be enforced, not assumed
+  - **Entry 10** — S6 Bug Routed Back to S5 (Not Pragmatic Fix) #decision/process
+    stage:: 5, 6
+    date:: 2026-02-06
+    - **Found**: S6 integration caught string lifetime bug — `client_set_nickname` assigns without `strings.clone()`, nickname becomes dangling pointer after `message_destroy()`
+    - **S6 agent proposed**: Pragmatic fix (apply + unit test in S6, acknowledge TDD violation)
+    - **Human decision**: Reject pragmatic fix. Create a beads bug, route back to S5 for proper TDD cycle (RED: write test that reproduces the bug → GREEN: fix with strings.clone → verify)
+    - **Rationale**: The whole point of the pipeline is strict TDD. Connection S6 used a pragmatic fix (Entry in CLAUDE.md) and we noted it as a violation. This time, do it right.
+    - **Evidence for [[H2 — Pipeline Trust]]**: Human enforces pipeline discipline. Pragmatic shortcuts erode trust.

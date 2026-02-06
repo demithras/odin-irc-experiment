@@ -59,6 +59,7 @@ test_handle_nick :: proc(t: ^testing.T) {
 	handle_nick(&server, &client, &msg)
 	testing.expect(t, client.nickname == "alice", "Nickname should be set")
 	testing.expect(t, client.registration == .HaveNick, "Should transition to HaveNick")
+	defer delete(client.nickname)
 
 	// Test completing registration (USER already sent)
 	client2: Client
@@ -67,6 +68,7 @@ test_handle_nick :: proc(t: ^testing.T) {
 	defer delete(msg2.params)
 	handle_nick(&server, &client2, &msg2)
 	testing.expect(t, client2.registration == .Registered, "Should complete registration")
+	defer delete(client2.nickname)
 
 	// Test NICK with spaces (multi-param) - should be treated as erroneous
 	client3: Client
@@ -124,6 +126,8 @@ test_handle_user :: proc(t: ^testing.T) {
 	testing.expect(t, client.username == "alice", "Username should be set")
 	testing.expect(t, client.realname == "Alice Smith", "Realname should be set")
 	testing.expect(t, client.registration == .HaveUser, "Should transition to HaveUser")
+	defer delete(client.username)
+	defer delete(client.realname)
 
 	// Test completing registration (NICK already sent)
 	client2: Client
@@ -132,6 +136,8 @@ test_handle_user :: proc(t: ^testing.T) {
 	defer delete(msg2.params)
 	handle_user(&server, &client2, &msg2)
 	testing.expect(t, client2.registration == .Registered, "Should complete registration")
+	defer delete(client2.username)
+	defer delete(client2.realname)
 }
 
 // handle_ping processes the PING command
