@@ -113,3 +113,92 @@ def test_mock_backend_setup_registered_client():
     assert client.has_reply_code("002")
     assert client.has_reply_code("003")
     assert client.has_reply_code("004")
+
+
+def test_mock_backend_send_join_first_user():
+    """Test send_join for first user joining a channel."""
+    backend = MockBackend()
+    client = backend.setup_registered_client("alice")
+    client.messages.clear()  # Clear welcome messages
+
+    backend.send_join("alice", "#test")
+
+    # Alice should have 3 messages: JOIN, RPL_NAMREPLY, RPL_ENDOFNAMES
+    assert len(client.messages) == 3
+    assert ":alice!alice@localhost JOIN #test" in client.messages[0]
+    # RPL_NAMREPLY (353)
+    namreply = [m for m in client.messages if "353" in m][0]
+    assert "alice" in namreply
+    # RPL_ENDOFNAMES (366)
+    assert any("366" in m for m in client.messages)
+
+
+def test_mock_backend_send_join_second_user_notifies_first():
+    """Test send_join notifies existing members when second user joins."""
+    backend = MockBackend()
+    alice = backend.setup_registered_client("alice")
+    bob = backend.setup_registered_client("bob")
+    alice.messages.clear()
+    bob.messages.clear()
+
+    # Alice joins first
+    backend.send_join("alice", "#lobby")
+    alice.messages.clear()  # Clear alice's join messages
+
+    # Bob joins second
+    backend.send_join("bob", "#lobby")
+
+    # Alice should receive bob's join notification
+    assert len(alice.messages) == 1
+    assert ":bob!bob@localhost JOIN #lobby" in alice.messages[0]
+
+    # Bob should have 3 messages: JOIN, RPL_NAMREPLY (with both), RPL_ENDOFNAMES
+    assert len(bob.messages) == 3
+    namreply = [m for m in bob.messages if "353" in m][0]
+    assert "alice" in namreply
+    assert "bob" in namreply
+
+
+def test_mock_backend_send_part_with_reason():
+    """Test send_part notifies all members including leaver."""
+    backend = MockBackend()
+    alice = backend.setup_registered_client("alice")
+    bob = backend.setup_registered_client("bob")
+    alice.messages.clear()
+    bob.messages.clear()
+
+    # Both join channel
+    backend.send_join("alice", "#test")
+    backend.send_join("bob", "#test")
+    alice.messages.clear()
+    bob.messages.clear()
+
+    # Alice leaves with reason
+    backend.send_part("alice", "#test", "Goodbye")
+
+    # Alice should receive PART message
+    assert len(alice.messages) == 1
+    assert ":alice!alice@localhost PART #test :Goodbye" in alice.messages[0]
+
+    # Bob should receive PART notification
+    assert len(bob.messages) == 1
+    assert ":alice!alice@localhost PART #test :Goodbye" in bob.messages[0]
+
+
+def test_mock_backend_get_client_channels():
+    """Test get_client_channels returns channels a client is in."""
+    backend = MockBackend()
+    alice = backend.setup_registered_client("alice")
+    alice.messages.clear()
+
+    # Alice joins multiple channels
+    backend.send_join("alice", "#test")
+    backend.send_join("alice", "#lobby")
+    backend.send_join("alice", "#random")
+
+    channels = backend.get_client_channels("alice")
+
+    assert len(channels) == 3
+    assert "#test" in channels
+    assert "#lobby" in channels
+    assert "#random" in channels

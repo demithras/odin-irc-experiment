@@ -8,6 +8,7 @@ class MockIRCServer:
         """Initialize the mock IRC server."""
         self.clients = {}  # client_name -> {nick, user, registered}
         self.registered_nicks = set()  # Track all registered nicknames
+        self.channels = {}  # channel_name -> set of client_names
 
     def register_client(self, client_name):
         """Register a client connection.
@@ -104,6 +105,129 @@ class MockIRCServer:
             f":server 003 {nickname} :Created\r\n",
             f":server 004 {nickname} :Server info\r\n"
         ]
+
+    def validate_channel_name(self, channel):
+        """Validate channel name format.
+
+        Args:
+            channel: Channel name to validate
+
+        Returns:
+            bool: True if valid, False otherwise
+        """
+        return channel.startswith("#")
+
+    def process_join(self, client_name, channel):
+        """Process JOIN command for a client.
+
+        Args:
+            client_name: Client identifier
+            channel: Channel name to join
+
+        Returns:
+            dict with 'joiner_responses' and 'member_responses' keys
+            joiner_responses: List of responses for the joining client
+            member_responses: Dict of {client_name: [responses]} for other members
+        """
+        # Validate channel name
+        if not self.validate_channel_name(channel):
+            nick = self.clients[client_name]["nick"]
+            return {
+                "joiner_responses": [f":server 403 {nick} {channel} :No such channel\r\n"],
+                "member_responses": {}
+            }
+
+        nick = self.clients[client_name]["nick"]
+
+        # Create channel if it doesn't exist
+        if channel not in self.channels:
+            self.channels[channel] = set()
+
+        # Get current members before adding joiner
+        current_members = self.channels[channel].copy()
+
+        # Add client to channel
+        self.channels[channel].add(client_name)
+
+        # Build joiner responses
+        joiner_responses = []
+
+        # JOIN echo
+        joiner_responses.append(f":{nick}!{nick}@localhost JOIN {channel}\r\n")
+
+        # RPL_NAMREPLY (353) with all nicks in channel (including joiner)
+        all_nicks = " ".join(sorted([self.clients[c]["nick"] for c in self.channels[channel]]))
+        joiner_responses.append(f":server 353 {nick} = {channel} :{all_nicks}\r\n")
+
+        # RPL_ENDOFNAMES (366)
+        joiner_responses.append(f":server 366 {nick} {channel} :End of /NAMES list\r\n")
+
+        # Notify existing members
+        member_responses = {}
+        for member_name in current_members:
+            member_responses[member_name] = [f":{nick}!{nick}@localhost JOIN {channel}\r\n"]
+
+        return {
+            "joiner_responses": joiner_responses,
+            "member_responses": member_responses
+        }
+
+    def process_part(self, client_name, channel, reason):
+        """Process PART command for a client.
+
+        Args:
+            client_name: Client identifier
+            channel: Channel name to leave
+            reason: Optional reason for leaving (can be None)
+
+        Returns:
+            dict with 'leaver_responses' and 'member_responses' keys
+            leaver_responses: List of responses for the leaving client
+            member_responses: Dict of {client_name: [responses]} for remaining members
+        """
+        nick = self.clients[client_name]["nick"]
+
+        # Check if channel exists
+        if channel not in self.channels:
+            return {
+                "leaver_responses": [f":server 403 {nick} {channel} :No such channel\r\n"],
+                "member_responses": {}
+            }
+
+        # Check if client is in channel
+        if client_name not in self.channels[channel]:
+            return {
+                "leaver_responses": [f":server 442 {nick} {channel} :You're not on that channel\r\n"],
+                "member_responses": {}
+            }
+
+        # Build PART message
+        if reason:
+            part_msg = f":{nick}!{nick}@localhost PART {channel} :{reason}\r\n"
+        else:
+            part_msg = f":{nick}!{nick}@localhost PART {channel}\r\n"
+
+        # Get remaining members before removing leaver
+        remaining_members = self.channels[channel].copy()
+        remaining_members.discard(client_name)
+
+        # Remove client from channel
+        self.channels[channel].remove(client_name)
+
+        # Clean up empty channels
+        if not self.channels[channel]:
+            del self.channels[channel]
+
+        # Build responses
+        leaver_responses = [part_msg]
+        member_responses = {}
+        for member_name in remaining_members:
+            member_responses[member_name] = [part_msg]
+
+        return {
+            "leaver_responses": leaver_responses,
+            "member_responses": member_responses
+        }
 
     def process_raw(self, client_name, raw_command):
         """Process raw IRC command.

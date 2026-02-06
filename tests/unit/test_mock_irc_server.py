@@ -170,3 +170,137 @@ class TestMockIRCServer(unittest.TestCase):
         self.assertIn("461", responses[0])  # ERR_NEEDMOREPARAMS
         self.assertIn("USER", responses[0])
         self.assertIn("Not enough parameters", responses[0])
+
+    def test_server_initializes_channels_dict(self):
+        """Test that MockIRCServer initializes with empty channels dict."""
+        server = MockIRCServer()
+        self.assertIsNotNone(server.channels)
+        self.assertEqual(server.channels, {})
+
+    def test_validate_channel_name_valid(self):
+        """Test that validate_channel_name() returns True for valid channel names."""
+        server = MockIRCServer()
+        self.assertTrue(server.validate_channel_name("#test"))
+        self.assertTrue(server.validate_channel_name("#lobby"))
+        self.assertTrue(server.validate_channel_name("#random123"))
+
+    def test_validate_channel_name_invalid_no_hash(self):
+        """Test that validate_channel_name() returns False for channel without #."""
+        server = MockIRCServer()
+        self.assertFalse(server.validate_channel_name("invalid"))
+        self.assertFalse(server.validate_channel_name("test"))
+
+    def test_process_join_invalid_channel_name_returns_error(self):
+        """Test that process_join() returns ERR_NOSUCHCHANNEL for invalid channel name."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.process_nick("alice", "alice")
+        result = server.process_join("alice", "invalid")
+        # Should return error for joiner
+        self.assertIsNotNone(result)
+        self.assertIn("joiner_responses", result)
+        self.assertEqual(len(result["joiner_responses"]), 1)
+        self.assertIn("403", result["joiner_responses"][0])  # ERR_NOSUCHCHANNEL
+        self.assertIn("invalid", result["joiner_responses"][0])
+
+    def test_process_join_first_user_creates_channel(self):
+        """Test that process_join() creates a new channel when first user joins."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.process_nick("alice", "alice")
+        result = server.process_join("alice", "#test")
+        # Channel should exist
+        self.assertIn("#test", server.channels)
+        # Alice should be in the channel
+        self.assertIn("alice", server.channels["#test"])
+        # Should get JOIN echo, RPL_NAMREPLY, RPL_ENDOFNAMES
+        self.assertEqual(len(result["joiner_responses"]), 3)
+        # JOIN echo
+        self.assertIn(":alice!alice@localhost JOIN #test\r\n", result["joiner_responses"])
+        # RPL_NAMREPLY (353)
+        namreply = [r for r in result["joiner_responses"] if "353" in r]
+        self.assertEqual(len(namreply), 1)
+        self.assertIn("alice", namreply[0])
+        # RPL_ENDOFNAMES (366)
+        endofnames = [r for r in result["joiner_responses"] if "366" in r]
+        self.assertEqual(len(endofnames), 1)
+        # No other members to notify
+        self.assertEqual(result["member_responses"], {})
+
+    def test_process_join_second_user_joins_existing_channel(self):
+        """Test that process_join() notifies existing members when second user joins."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.register_client("bob")
+        server.process_nick("alice", "alice")
+        server.process_nick("bob", "bob")
+        # Alice joins first
+        server.process_join("alice", "#lobby")
+        # Bob joins second
+        result = server.process_join("bob", "#lobby")
+        # Both should be in channel
+        self.assertIn("alice", server.channels["#lobby"])
+        self.assertIn("bob", server.channels["#lobby"])
+        # Bob gets JOIN echo, RPL_NAMREPLY with both nicks, RPL_ENDOFNAMES
+        self.assertEqual(len(result["joiner_responses"]), 3)
+        # Bob's RPL_NAMREPLY should contain both alice and bob
+        namreply = [r for r in result["joiner_responses"] if "353" in r][0]
+        self.assertIn("alice", namreply)
+        self.assertIn("bob", namreply)
+        # Alice should receive JOIN notification
+        self.assertIn("alice", result["member_responses"])
+        self.assertEqual(len(result["member_responses"]["alice"]), 1)
+        self.assertIn(":bob!bob@localhost JOIN #lobby\r\n", result["member_responses"]["alice"])
+
+    def test_process_part_nonexistent_channel_returns_error(self):
+        """Test that process_part() returns ERR_NOSUCHCHANNEL for non-existent channel."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.process_nick("alice", "alice")
+        result = server.process_part("alice", "#nonexistent", None)
+        # Should return error
+        self.assertIsNotNone(result)
+        self.assertIn("leaver_responses", result)
+        self.assertEqual(len(result["leaver_responses"]), 1)
+        self.assertIn("403", result["leaver_responses"][0])  # ERR_NOSUCHCHANNEL
+        self.assertIn("#nonexistent", result["leaver_responses"][0])
+
+    def test_process_part_not_in_channel_returns_error(self):
+        """Test that process_part() returns ERR_NOTONCHANNEL if client not in channel."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.register_client("bob")
+        server.process_nick("alice", "alice")
+        server.process_nick("bob", "bob")
+        # Bob joins channel, alice does not
+        server.process_join("bob", "#test")
+        # Alice tries to leave channel she's not in
+        result = server.process_part("alice", "#test", None)
+        # Should return error
+        self.assertEqual(len(result["leaver_responses"]), 1)
+        self.assertIn("442", result["leaver_responses"][0])  # ERR_NOTONCHANNEL
+        self.assertIn("#test", result["leaver_responses"][0])
+
+    def test_process_part_successful_with_reason(self):
+        """Test that process_part() successfully removes client and notifies others."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.register_client("bob")
+        server.process_nick("alice", "alice")
+        server.process_nick("bob", "bob")
+        # Both join channel
+        server.process_join("alice", "#test")
+        server.process_join("bob", "#test")
+        # Alice leaves with reason
+        result = server.process_part("alice", "#test", "Goodbye")
+        # Alice should not be in channel anymore
+        self.assertNotIn("alice", server.channels["#test"])
+        # Bob should still be in channel
+        self.assertIn("bob", server.channels["#test"])
+        # Alice gets PART message
+        self.assertEqual(len(result["leaver_responses"]), 1)
+        self.assertIn(":alice!alice@localhost PART #test :Goodbye\r\n", result["leaver_responses"])
+        # Bob gets PART notification
+        self.assertIn("bob", result["member_responses"])
+        self.assertEqual(len(result["member_responses"]["bob"]), 1)
+        self.assertIn(":alice!alice@localhost PART #test :Goodbye\r\n", result["member_responses"]["bob"])

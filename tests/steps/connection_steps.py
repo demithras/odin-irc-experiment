@@ -2,6 +2,9 @@
 from pytest_bdd import scenarios, given, when, then, parsers
 from tests.irc_client import IRCClient
 
+# Import shared steps so pytest-bdd can find them
+from tests.steps.common_steps import *  # noqa: F401,F403
+
 # Load scenarios from feature file
 scenarios('../features/connection.feature')
 
@@ -16,26 +19,6 @@ ERR_ERRONEUSNICKNAME = "432"
 ERR_NONICKNAMEGIVEN = "431"
 ERR_ALREADYREGISTRED = "462"
 ERR_NEEDMOREPARAMS = "461"
-
-
-@given("a running IRC server")
-def running_irc_server(server_backend):
-    """Background step: Ensure IRC server is running."""
-    assert server_backend is not None
-
-
-@given(parsers.parse('a connected client "{client_name}"'))
-def connected_client(client_name, client_registry, server_backend):
-    """Create a client connected to the server but not registered."""
-    client = server_backend.setup_client(client_name)
-    client_registry[client_name] = client
-
-
-@given(parsers.parse('a registered client "{client_name}"'))
-def registered_client(client_name, client_registry, server_backend):
-    """Create a client that is fully registered."""
-    client = server_backend.setup_registered_client(client_name)
-    client_registry[client_name] = client
 
 
 @when(parsers.re(r'"(?P<client_name>\w+)" sends NICK "(?P<nickname>.*)"'))

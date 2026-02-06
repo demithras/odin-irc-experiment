@@ -22,7 +22,13 @@
       - `irc-s3r` S5 Implementation — ✅ complete (12 TDD cycles, 12 Odin tests, binary builds)
       - `irc-oh4` S6 Integration — ✅ complete (7/7 scenarios pass, 1 bug fix applied)
       - `irc-zco` S7 Retro — ✅ complete (analysis done, improvements applied)
-    - **Feature: Channels** `irc-243` — waiting
+    - **Feature: Channels** `irc-243`
+      - `irc-qtd` S2 Keyword TDD — ✅ complete (12 TDD cycles, 12 new unit tests, 7 BDD scenarios)
+      - `irc-a2y` S3 Architecture — waiting
+      - `irc-5jw` S4 Contract — waiting
+      - `irc-uv1` S5 Implementation — waiting
+      - `irc-q9d` S6 Integration — waiting
+      - `irc-3ck` S7 Retro — waiting
     - **Feature: Messaging** `irc-97w` — waiting
     - **Feature: Keepalive** `irc-b9h` — waiting
     - **Feature: Disconnection** `irc-zpw` — waiting

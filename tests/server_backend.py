@@ -158,6 +158,70 @@ class MockBackend(ServerBackend):
         responses = self.mock_server.process_raw(client_name, raw_command)
         return responses if responses else []
 
+    def send_join(self, client_name, channel):
+        """Send JOIN command for a client.
+
+        Args:
+            client_name: Client identifier
+            channel: Channel name to join
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        result = self.mock_server.process_join(client_name, channel)
+
+        # Feed joiner's responses to joiner's client
+        client = self.clients[client_name]
+        if result["joiner_responses"]:
+            client.feed_responses(result["joiner_responses"])
+
+        # Feed notification responses to other clients
+        for member_name, responses in result["member_responses"].items():
+            if member_name in self.clients:
+                self.clients[member_name].feed_responses(responses)
+
+        return result["joiner_responses"]
+
+    def send_part(self, client_name, channel, reason=None):
+        """Send PART command for a client.
+
+        Args:
+            client_name: Client identifier
+            channel: Channel name to leave
+            reason: Optional reason for leaving
+
+        Returns:
+            List of response strings (empty if no error)
+        """
+        result = self.mock_server.process_part(client_name, channel, reason)
+
+        # Feed leaver's responses to leaver's client
+        client = self.clients[client_name]
+        if result["leaver_responses"]:
+            client.feed_responses(result["leaver_responses"])
+
+        # Feed notification responses to remaining members
+        for member_name, responses in result["member_responses"].items():
+            if member_name in self.clients:
+                self.clients[member_name].feed_responses(responses)
+
+        return result["leaver_responses"]
+
+    def get_client_channels(self, client_name):
+        """Get list of channels a client is in.
+
+        Args:
+            client_name: Client identifier
+
+        Returns:
+            List of channel names
+        """
+        channels = []
+        for channel_name, members in self.mock_server.channels.items():
+            if client_name in members:
+                channels.append(channel_name)
+        return channels
+
 
 class RealBackend(ServerBackend):
     """Uses real TCP to Odin binary."""
