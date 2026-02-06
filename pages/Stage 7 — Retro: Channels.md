@@ -1,0 +1,116 @@
+- **Stage 7 — Retro: Channels** #stage/7 #agent/retro
+  status:: complete
+  agent:: sonnet-4.5
+  hypothesis:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
+  input:: [[Stage 2 — Keyword TDD: Channels]], [[Stage 3 — Architecture: Channels]], [[Stage 4 — Contract: Channels]], [[Stage 5 — Implementation: Channels]], [[Stage 6 — Integration: Channels]], [[Human Decisions]] (entries 7-12), agent definitions, [[Pipeline Overview]]
+  output:: [[logs/s7-retro-channels.md]], updated agent files (4), [[Pipeline Overview]] (hypothesis evidence + status)
+  bead:: [[irc-3ck]]
+  - **Summary**
+    - Second full feature iteration (S2→S6) through BDD→TDD pipeline
+    - 5 things went well (architecture improvements carried forward from Connection)
+    - 6 things went wrong (S3 over-delivered, 3 string lifetime bugs, context overflow, orchestrator role violation, no git commits)
+    - Applied 6 targeted improvements to agent files and protocols
+    - Updated hypothesis evidence for all three hypotheses
+  - **What Went Well** #retro/wins
+    - **S2 Architecture** — 4-layer design (MockIRCServer → MockBackend → IRCClient → thin steps) from Human Decision Entry 7-8
+      - Step definitions ≤ 5 lines, complexity in tested classes
+      - ServerBackend abstraction unified mock and integration tests
+      - Evidence for [[H2 — Pipeline Trust]]: Process improvements from Connection carried forward immediately
+    - **S2 TDD Discipline** — strict RED→GREEN cycles, all 12 cycles followed protocol
+      - Contrast with Connection: First S2 killed for non-strict TDD, Channels S2 succeeded first try
+    - **S4 Contract Methodology** — exhaustive byte-level verification, caught RealBackend interface gap before S5
+      - JOIN/PART formats verified, sorting algorithms matched, multi-client notification traced
+      - Evidence for [[H2 — Pipeline Trust]]: S4 caught gap proactively, preventing S6 surprise
+    - **S2 and S6 Same Step Definitions** — one set of steps, two backends (MockBackend for S2, RealBackend for S6)
+      - Fixture swap via `--real-server` flag
+      - Evidence for [[H2 — Pipeline Trust]]: Unified approach from Entry 8 eliminated duplicate code
+    - **Persistent Logs by Agents** — all 5 stages produced detail logs + Logseq pages
+      - Evidence for [[H3 — Logseq Traceability]]: All artifacts survived, recoverable if agent crashed
+  - **What Went Wrong** #retro/issues
+    - **S3 Over-Delivered: Full Implementations Instead of Skeletons** (Entry 9)
+      - S3 protocol says "skeleton code" but agent wrote full `handle_join`, `handle_part`, reply functions
+      - Impact: S5 became rubber stamp — all 13 tests passed first run, zero bugs found
+      - Root cause: S3 prompt doesn't forbid proc bodies explicitly
+      - Evidence for [[H2 — Pipeline Trust]]: S5 lost TDD value when S3 implemented ahead; stages must have clear responsibilities
+    - **Three String Lifetime Bugs** (irc-qhr, irc-zfb, irc-p45)
+      - `client_set_nickname` assigns without `strings.clone()` → dangling pointer (irc-qhr)
+      - `server_register_nickname` stores string as map key without cloning → corrupted key (irc-p45)
+      - TCP parsing only processed first message per recv (irc-zfb) — different class, misclassified
+      - Pattern: **Odin strings are slices, not owned values** — every place storing string beyond current message lifecycle needs `strings.clone()`
+      - Root cause: No systematic string lifetime audit in S5
+      - Evidence for [[H1 — Idiomatic Odin]]: Agent doesn't fully understand Odin string semantics
+    - **Context Window Overflow During S6** (Entry 11)
+      - Channels consumed entire context: 6 stages + 3 bug fix detours + 4 test runs
+      - Orchestrator autocompacted mid-session, lost context
+      - Root cause: No sprint planning — features not sized for context budget
+      - Created P1 beads: [[irc-tn1]] (sprint planning), [[irc-1p1]] (orchestrator context reduction)
+    - **Orchestrator Debugging Code** (Entry 11)
+      - After autocompact, orchestrator read `handlers.odin`, `server.odin`, `message.odin` directly
+      - Root cause: No protocol enforcement for orchestrator role boundaries
+      - Correct pattern: Delegate diagnosis to Sonnet agent, receive summary, make decision
+    - **No Git Commits Until Human Intervention** (Entry 11)
+      - S2-S5 all completed but NO commits until 15:30 (human noticed)
+      - Root cause: Orchestrator protocol says "create commit per stage" but doesn't enforce immediacy
+      - Impact: If session crashed, all S2-S5 work at risk
+    - **Bug Misclassification** (irc-zfb)
+      - TCP parsing bug grouped with string lifetime bugs, but architecturally different
+      - Correct: 2 string lifetime bugs (irc-qhr, irc-p45) + 1 TCP parsing bug (irc-zfb)
+  - **Improvements Applied** #retro/fixes
+    - **Updated [[.claude/agents/stage-3-architecture.md]]** — added "CRITICAL CONSTRAINT: Skeleton Only" section
+      - Explicit allowed/forbidden examples for proc bodies
+      - Rule: Signatures + TODO comments only, NO implementations
+      - Verification: S4 should check proc bodies are empty
+    - **Updated [[.claude/agents/stage-5-implementation.md]]** — added "String Lifetime Protocol" section
+      - Checklist: Client fields cloned? Server map keys cloned? Channel fields cloned?
+      - Rule: If string stored beyond current function call, MUST use `strings.clone()`
+      - Test pattern: Set from buffer → overwrite buffer → assert field still correct
+    - **Updated [[.claude/agents/orchestrator-protocol.md]]** — added "Orchestrator Role Boundaries" section
+      - YOU MAY: Read summaries, delegate, create beads, commit, decide
+      - YOU MUST NOT: Read source files, debug, trace execution, analyze test output
+      - Pattern: Delegate diagnosis to agent, receive summary, decide action
+    - **Updated [[.claude/agents/orchestrator-protocol.md]]** — strengthened "Git Commit Per Stage" to MANDATORY
+      - Immediate commit after EVERY stage (S2, S3, S4, S5, S6, S7)
+      - Do not wait, do not batch
+      - Verification: `git log --oneline -1` and `git status` before next stage
+    - **Updated [[pages/Pipeline Overview.md]]** — Channels S6+S7 status complete
+      - S6 `irc-q9d` → ✅ complete (7/7 scenarios, 3 bugs fixed)
+      - S7 `irc-3ck` → ✅ complete (retro done, improvements applied)
+    - **Updated [[pages/Pipeline Overview.md]]** — hypothesis evidence with Channels findings
+      - H1: POSITIVE → **MIXED** (string lifetime blindspot)
+      - H2: MIXED → **REQUIRES EXPLICIT ENFORCEMENT** (S3/S5 boundary blur)
+      - H3: POSITIVE WITH CONSTRAINTS → **POSITIVE — Pattern Validated**
+  - **Hypothesis Evidence** #retro/hypotheses
+    - **[[H1 — Idiomatic Odin]]: MIXED** *(model)*
+      - Positive: S3 data structures correct (pointer-based sets, mutex reuse), S5 fixed bugs idiomatically (clone + defer delete)
+      - Negative: String lifetime blindspot (2 bugs: irc-qhr, irc-p45), S3 didn't catch ownership issues
+      - Updated from POSITIVE (Connection) to MIXED (Channels)
+      - Recommendation: Systematic lifetime audit in S5 (improvement applied)
+    - **[[H2 — Pipeline Trust]]: REQUIRES EXPLICIT ENFORCEMENT** *(model)*
+      - Positive: S2 strict TDD (vs Connection), S4 predictive value (RealBackend gap), S6 caught real bugs
+      - Negative: S3/S5 boundary blur (S5 rubber stamp), context overflow, no git commits, string lifetime blindspot
+      - Key insight: S3 and S5 responsibilities must be distinct — when S3 implements, S5 loses TDD value
+      - Quote from Entry 12: "Pipeline discipline hardens through repeated enforcement"
+      - Recommendation: Harden S3 protocol (skeleton only), git commits mandatory, string lifetime checklist
+    - **[[H3 — Logseq Traceability]]: POSITIVE — Pattern Validated** *(fact)*
+      - All 5 stages produced persistent logs (detail + Logseq pages)
+      - Human Decisions captured 6 interventions (entries 7-12) with context
+      - Journal chronicled real-time decisions (SES-20260206-03)
+      - S7 retro reconstructed full iteration from artifacts alone
+      - Connection fix (agents write files directly) validated by Channels success
+      - No changes needed — pattern works
+  - **Recommendations for Next Iteration (Messaging)** #retro/next
+    - **Enforce S3 Skeleton-Only Rule Strictly** — verify empty proc bodies before S5, revert if S3 over-delivers again
+      - Success metric: Messaging S5 finds at least one implementation bug (not just verification)
+    - **Run String Lifetime Audit in S5** — complete checklist for all string fields, write lifetime tests
+      - Success metric: Zero string lifetime bugs in Messaging S6
+    - **Commit After Every Stage** — orchestrator verifies git commit immediately after each stage returns
+      - Success metric: `git log --oneline` shows commits after S2, S3, S4, S5 (not just S6)
+    - **Size Messaging Feature for Context Budget** — estimate cycles + bugs, consider split if similar to Channels
+      - Success metric: Messaging S6 completes without context overflow or autocompact
+    - **Orchestrator Delegates, Doesn't Debug** — read summary pages only, delegate diagnosis to agents
+      - Success metric: Orchestrator never reads `src/*.odin` files during Messaging iteration
+  - **Next Feature**
+    - [[Stage 2 — Keyword TDD: Messaging]] — begin Messaging feature iteration
+    - **Prerequisites**: Address P1 beads ([[irc-tn1]] sprint planning, [[irc-1p1]] context reduction) or accept overflow risk
+  - **Detail Log**
+    - Full analysis: [[logs/s7-retro-channels.md]]

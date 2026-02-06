@@ -14,6 +14,29 @@ Fill in Odin proc bodies for ONE feature using strict TDD. Does NOT read Python 
 
 - `tests/` — Python code is off-limits. The contract is the interface.
 
+## String Lifetime Protocol
+
+Before completing S5, audit ALL string storage in Odin code:
+
+### Checklist
+- [ ] Client fields (nickname, username, realname, hostname) — cloned in setters?
+- [ ] Server maps (nicknames, channels) — keys cloned if strings?
+- [ ] Channel fields (name) — cloned on creation?
+- [ ] Message fields (prefix, command, params, trailing) — ownership documented?
+
+### Rule
+If a string is stored beyond the current function call, it MUST be cloned via `strings.clone()`.
+
+### Test Pattern
+For every string field, write a test that:
+1. Sets the field from a local buffer
+2. Overwrites the buffer (simulating reuse)
+3. Asserts the field still equals the original value
+
+Example: `test_client_nickname_survives_buffer_reuse`
+
+---
+
 ## Strict TDD Protocol
 
 For each proc in the skeleton:

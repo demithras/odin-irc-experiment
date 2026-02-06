@@ -4,11 +4,11 @@
   hypotheses:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
   - **Hypotheses Under Test**
     - [[H1 — Idiomatic Odin]]: Agentic architecture → good code in unfamiliar language
-      evidence:: **POSITIVE** — S3 produced 10 well-reasoned decisions with proper Odin idioms (enum state machine, O(1) map, two-level mutex); S5 caught memory leaks and fixed with idiomatic `defer` cleanup; no human corrections needed in architecture or implementation
+      evidence:: **MIXED** — Positive: S3 data structures correct (pointer-based sets, mutex reuse), S5 fixed bugs idiomatically (clone + defer delete); Negative: String lifetime blindspot (2 bugs in Channels: irc-qhr, irc-p45), agent doesn't fully understand Odin string semantics (strings are slices, not owned values); systematic lifetime audit needed in S5
     - [[H2 — Pipeline Trust]]: Full BDD→TDD pipeline → trustable to AI agents
-      evidence:: **MIXED** — Stage 1 checkpoint caught Gherkin bug; Stage 2 killed for non-strict TDD; S4 zero conflicts; S5 strict TDD for 12 cycles; BUT S6 modified Odin without unit test, no git commits until human intervened; **trust requires explicit enforcement**, not just good intentions
+      evidence:: **REQUIRES EXPLICIT ENFORCEMENT** — Positive: S2 strict TDD (Channels vs Connection), S4 predictive value (RealBackend gap), S6 caught real bugs; Negative: S3/S5 boundary blur (Channels S3 over-delivered → S5 rubber stamp with zero bugs found), context overflow (Channels too large), no git commits until human intervened, string lifetime blindspot; key insight: when S3 implements, S5 loses TDD value; pipeline stages must have clear responsibilities
     - [[H3 — Logseq Traceability]]: Agents → meaningful Logseq traceability graph
-      evidence:: **POSITIVE WITH CONSTRAINTS** — S4 agent crash: persistent logs survived, ephemeral returns would not have; [[Human Decisions]] captured all 6 interventions; BUT S2 traceability gap shows **agents must write persistent files directly**, not return ephemeral text
+      evidence:: **POSITIVE — Pattern Validated** — All 5 Channels stages produced persistent logs (detail + Logseq pages); Human Decisions captured 6 interventions (entries 7-12) with context; Journal chronicled real-time decisions (SES-20260206-03); S7 retro reconstructed full iteration from artifacts alone; Connection fix (agents write files directly) validated by Channels success; pattern works when agents create files directly
   - **Completed Stages (All Features)**
     - [[Stage 0 — Interview]] #stage/0
       status:: completed
@@ -24,11 +24,11 @@
       - `irc-zco` S7 Retro — ✅ complete (analysis done, improvements applied)
     - **Feature: Channels** `irc-243`
       - `irc-qtd` S2 Keyword TDD — ✅ complete (12 TDD cycles, 12 new unit tests, 7 BDD scenarios)
-      - `irc-a2y` S3 Architecture — ✅ complete (Channel struct, 10 decisions, full handler impls)
+      - `irc-a2y` S3 Architecture — ✅ complete (Channel struct, 10 decisions, full handler impls — over-delivered)
       - `irc-5jw` S4 Contract — ✅ complete (no conflicts, 7 formats aligned, RealBackend gap flagged)
-      - `irc-uv1` S5 Implementation — ✅ complete (30 Odin tests, verification-only, zero bugs)
-      - `irc-q9d` S6 Integration — waiting
-      - `irc-3ck` S7 Retro — waiting
+      - `irc-uv1` S5 Implementation — ✅ complete (37 Odin tests, 13 passed first run + 3 bug fixes routed from S6)
+      - `irc-q9d` S6 Integration — ✅ complete (7/7 scenarios pass, 3 bugs fixed: irc-qhr, irc-zfb, irc-p45)
+      - `irc-3ck` S7 Retro — ✅ complete (6 improvements applied, hypothesis evidence updated)
     - **Feature: Messaging** `irc-97w` — waiting
     - **Feature: Keepalive** `irc-b9h` — waiting
     - **Feature: Disconnection** `irc-zpw` — waiting

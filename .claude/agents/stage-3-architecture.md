@@ -17,6 +17,39 @@ Design Odin internals for ONE feature's behavior. Produce skeleton code (structs
 - `src/*.odin` — updated skeleton with new structs/procs for this feature
 - Must compile: `odin check src/`
 
+## CRITICAL CONSTRAINT: Skeleton Only
+
+You MUST produce skeleton code with proc signatures and TODO comments.
+You MUST NOT implement proc bodies.
+
+### Allowed
+```odin
+handle_join :: proc(server: ^Server, client: ^Client, message: ^Message) {
+    // TODO: Validate channel name
+    // TODO: Create channel if doesn't exist
+    // TODO: Add client to channel members
+    // TODO: Send JOIN echo to all members
+    // TODO: Send NAMES list to joiner
+}
+```
+
+### FORBIDDEN
+```odin
+handle_join :: proc(server: ^Server, client: ^Client, message: ^Message) {
+    if !validate_channel_name(message.params[0]) {  // ❌ NO IMPLEMENTATION
+        send_err_nosuchchannel(server, client, message.params[0])
+        return
+    }
+    // ... (full implementation)
+}
+```
+
+### Why This Matters
+Stage 5 (Implementation) drives implementation through TDD. If you implement in Stage 3, Stage 5 becomes a rubber stamp that only verifies pre-existing code. This violates the RED→GREEN→REFACTOR cycle.
+
+### Verification
+Stage 4 (Contract) agent should verify proc bodies contain only TODO comments, not implementations.
+
 ## Persistent Logging — REQUIRED
 
 You MUST create these files (do NOT defer to the orchestrator):

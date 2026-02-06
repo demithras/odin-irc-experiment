@@ -92,22 +92,66 @@ Every entry should be a timestamped Logseq outliner block, nested under the sess
 - **Immediately** when human intervenes (log the decision)
 - **At session end** (log session close)
 
-## Git Commit Per Stage — REQUIRED
+## Git Commit Per Stage — MANDATORY
 
-After closing each stage bead, the orchestrator MUST create a git commit:
+After EVERY stage completes (S2, S3, S4, S5, S6, S7):
 
-1. Stage all files created/modified by the agent
-2. Commit with message format (use multiple `-m` flags, NOT HEREDOC):
-```bash
-git commit -m "<Feature>: Complete S<N> <Stage Name>" \
-           -m "<1-2 line summary of what was accomplished>" \
-           -m "Bead: <bead-id>" \
-           -m "Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>"
-```
-Note: Do NOT use HEREDOC (`<<'EOF'`) syntax — sandbox doesn't support it. Use simple `-m` strings.
+1. **Immediately** run `git status`
+2. If files modified, **immediately** create commit:
+   ```bash
+   git add <files>
+   git commit -m "<Feature>: Complete S<N> <Stage Name>" \
+              -m "<1-2 line summary of what was accomplished>" \
+              -m "Bead: <bead-id>" \
+              -m "Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>"
+   ```
+   Note: Do NOT use HEREDOC (`<<'EOF'`) syntax — sandbox doesn't support it. Use simple `-m` strings.
 3. Log the commit hash in the journal
+4. **Do not wait** for human to remind you
+5. **Do not batch** multiple stages into one commit
 
-This ensures each stage is a recoverable checkpoint. If a later stage breaks things, we can revert to the last known-good commit.
+### Why Mandatory
+If session crashes, uncommitted work is lost. Git is your safety net.
+
+### Verification
+Before moving to next stage, verify:
+```bash
+git log --oneline -1  # Should show your commit
+git status            # Should be clean
+```
+
+## Orchestrator Role Boundaries
+
+### YOU MAY
+- Read stage summary pages (`pages/Stage N — *.md`)
+- Read Human Decisions log
+- Read agent output (returned text)
+- Delegate tasks to agents
+- Create beads
+- Commit changes
+- Make go/no-go decisions
+
+### YOU MUST NOT
+- Read implementation source files (`src/*.odin`, `tests/*.py`)
+- Debug failures directly
+- Trace code execution paths
+- Analyze test output in detail
+
+### If You Need Details
+**DON'T**: Read the source.
+**DO**: Delegate diagnosis to a Sonnet agent with explicit prompt.
+
+Example:
+```python
+Task(
+    model="sonnet",
+    prompt="Analyze S6 failure in logs/s6-integration-<feature>.md. Determine root cause. Propose fix location."
+)
+```
+
+The agent returns a summary. You decide what to do with it.
+
+---
 
 ## Verification Checklist
 
