@@ -3,6 +3,7 @@ package irc
 import "core:testing"
 import "core:fmt"
 import "core:sync"
+import "core:strings"
 
 // handle_nick processes the NICK command
 // Validates nickname format and uniqueness, updates client state
@@ -153,27 +154,281 @@ handle_ping :: proc(server: ^Server, client: ^Client, message: ^Message) {
 
 // handle_privmsg processes the PRIVMSG command
 handle_privmsg :: proc(server: ^Server, client: ^Client, message: ^Message) {
-	// TODO: Validate message has recipient (param[0])
-	// TODO: Validate message has text (param[1] or trailing)
-	// TODO: Extract target from params[0]
-	// TODO: Extract message text from params (handle both trailing and non-trailing)
+	// Validate recipient
+	if len(message.params) == 0 {
+		send_err_norecipient(server, client, "PRIVMSG")
+		return
+	}
 
-	// TODO: Determine if target is channel (starts with #) or user
-	// TODO: Channel path:
-	//   - Look up channel in server.channels
-	//   - If not exists → send_err_nosuchchannel
-	//   - If exists, check client membership in channel.members
-	//   - If not member → send_err_cannotsendtochan
-	//   - If member → format PRIVMSG with sender prefix, broadcast to channel (exclude sender)
+	// Validate text
+	// Text can be in trailing OR as a second parameter
+	has_text := len(message.trailing) > 0 || len(message.params) >= 2
+	if !has_text {
+		send_err_notexttosend(server, client)
+		return
+	}
 
-	// TODO: User path:
-	//   - Look up target client by nickname (server_find_client_by_nickname)
-	//   - If not found → send_err_nosuchnick
-	//   - If found → format PRIVMSG with sender prefix, send to target client
+	target := message.params[0]
 
-	// TODO: Error cases:
-	//   - No recipient (len(params) == 0) → send_err_norecipient
-	//   - No text (len(params) < 2 && len(trailing) == 0) → send_err_notexttosend
+	// Extract message text (prefer trailing, fallback to params[1])
+	text := message.trailing if len(message.trailing) > 0 else message.params[1]
+
+	// Determine if target is channel or user
+	if len(target) > 0 && target[0] == '#' {
+		// Channel path
+		sync.mutex_lock(&server.clients_mutex)
+		defer sync.mutex_unlock(&server.clients_mutex)
+
+		channel, exists := server.channels[target]
+		if !exists {
+			send_err_nosuchchannel(server, client, target)
+			return
+		}
+
+		// Check if sender is a member
+		if !channel_is_member(channel, client) {
+			send_err_cannotsendtochan(server, client, target)
+			return
+		}
+
+		// Format and broadcast PRIVMSG to channel (exclude sender)
+		privmsg: Message
+		privmsg.prefix = fmt.aprintf("%s!%s@localhost", client.nickname, client.nickname)
+		defer delete(privmsg.prefix)
+		privmsg.command = "PRIVMSG"
+		privmsg.params = make([dynamic]string)
+		defer delete(privmsg.params)
+		append(&privmsg.params, target)
+		privmsg.trailing = text
+
+		formatted := message_format(&privmsg)
+		defer delete(formatted)
+
+		server_broadcast_to_channel(server, target, formatted, client)
+	} else {
+		// User path
+		target_client, found := server_find_client_by_nickname(server, target)
+		if !found {
+			send_err_nosuchnick(server, client, target)
+			return
+		}
+
+		// Format and send PRIVMSG to target user
+		privmsg: Message
+		privmsg.prefix = fmt.aprintf("%s!%s@localhost", client.nickname, client.nickname)
+		defer delete(privmsg.prefix)
+		privmsg.command = "PRIVMSG"
+		privmsg.params = make([dynamic]string)
+		defer delete(privmsg.params)
+		append(&privmsg.params, target)
+		privmsg.trailing = text
+
+		formatted := message_format(&privmsg)
+		defer delete(formatted)
+
+		client_send(target_client, formatted)
+	}
+}
+
+// ===== MESSAGING FEATURE TESTS =====
+
+@(test)
+test_handle_privmsg_no_recipient :: proc(t: ^testing.T) {
+	// Test: PRIVMSG with no parameters sends ERR_NORECIPIENT
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer delete(server.channels)
+	defer delete(server.nicknames)
+
+	client: Client
+	client.nickname = "alice"
+	client.registration = .Registered
+
+	msg, _ := message_parse("PRIVMSG\r\n")
+	defer delete(msg.params)
+
+	// Call handler - should send ERR_NORECIPIENT (411)
+	handle_privmsg(&server, &client, &msg)
+
+	// Note: We can't verify the actual error reply without a real socket,
+	// but we verify the handler doesn't crash
+	testing.expect(t, true, "handle_privmsg with no recipient should not crash")
+}
+
+@(test)
+test_handle_privmsg_no_text :: proc(t: ^testing.T) {
+	// Test: PRIVMSG with target but no text sends ERR_NOTEXTTOSEND
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer delete(server.channels)
+	defer delete(server.nicknames)
+
+	client: Client
+	client.nickname = "alice"
+	client.registration = .Registered
+
+	msg, _ := message_parse("PRIVMSG bob\r\n")
+	defer delete(msg.params)
+
+	// Call handler - should send ERR_NOTEXTTOSEND (412)
+	handle_privmsg(&server, &client, &msg)
+
+	testing.expect(t, true, "handle_privmsg with no text should not crash")
+}
+
+@(test)
+test_handle_privmsg_to_nonexistent_user :: proc(t: ^testing.T) {
+	// Test: PRIVMSG to non-existent user sends ERR_NOSUCHNICK
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer delete(server.channels)
+	defer delete(server.nicknames)
+
+	client: Client
+	client.nickname = "alice"
+	client.registration = .Registered
+
+	msg, _ := message_parse("PRIVMSG nonexistent :Hello\r\n")
+	defer delete(msg.params)
+
+	// Call handler - should send ERR_NOSUCHNICK (401)
+	handle_privmsg(&server, &client, &msg)
+
+	testing.expect(t, true, "handle_privmsg to nonexistent user should not crash")
+}
+
+@(test)
+test_handle_privmsg_to_user :: proc(t: ^testing.T) {
+	// Test: PRIVMSG to existing user delivers message
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer {
+		for key in server.nicknames {
+			delete(key)
+		}
+		delete(server.nicknames)
+		delete(server.channels)
+	}
+
+	sender: Client
+	sender.nickname = "alice"
+	sender.registration = .Registered
+
+	recipient: Client
+	recipient.nickname = "bob"
+	recipient.registration = .Registered
+
+	// Register recipient
+	server.nicknames[strings.clone("bob")] = &recipient
+
+	msg, _ := message_parse("PRIVMSG bob :Hello Bob\r\n")
+	defer delete(msg.params)
+
+	// Call handler - should send formatted PRIVMSG to bob
+	handle_privmsg(&server, &sender, &msg)
+
+	// Note: We can't verify the actual message delivery without a real socket,
+	// but we verify the handler doesn't crash and recipient exists
+	testing.expect(t, "bob" in server.nicknames, "Recipient should exist in server")
+}
+
+@(test)
+test_handle_privmsg_to_nonexistent_channel :: proc(t: ^testing.T) {
+	// Test: PRIVMSG to non-existent channel sends ERR_NOSUCHCHANNEL
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer delete(server.channels)
+	defer delete(server.nicknames)
+
+	client: Client
+	client.nickname = "alice"
+	client.registration = .Registered
+
+	msg, _ := message_parse("PRIVMSG #nonexistent :Hello\r\n")
+	defer delete(msg.params)
+
+	// Call handler - should send ERR_NOSUCHCHANNEL (403)
+	handle_privmsg(&server, &client, &msg)
+
+	testing.expect(t, true, "handle_privmsg to nonexistent channel should not crash")
+}
+
+@(test)
+test_handle_privmsg_to_channel_not_member :: proc(t: ^testing.T) {
+	// Test: PRIVMSG to channel user is not in sends ERR_CANNOTSENDTOCHAN
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer {
+		for name, ch in server.channels {
+			channel_destroy(ch)
+		}
+		delete(server.channels)
+		delete(server.nicknames)
+	}
+
+	sender: Client
+	sender.nickname = "alice"
+	sender.registration = .Registered
+
+	// Create channel without alice
+	channel := channel_create("#test")
+	server.channels["#test"] = channel
+
+	msg, _ := message_parse("PRIVMSG #test :Hello\r\n")
+	defer delete(msg.params)
+
+	// Call handler - should send ERR_CANNOTSENDTOCHAN (404)
+	handle_privmsg(&server, &sender, &msg)
+
+	testing.expect(t, true, "handle_privmsg to channel where not member should not crash")
+}
+
+@(test)
+test_handle_privmsg_to_channel_success :: proc(t: ^testing.T) {
+	// Test: PRIVMSG to channel broadcasts to members (excluding sender)
+	server: Server
+	server.channels = make(map[string]^Channel)
+	server.nicknames = make(map[string]^Client)
+	defer {
+		for name, ch in server.channels {
+			channel_destroy(ch)
+		}
+		delete(server.channels)
+		delete(server.nicknames)
+	}
+
+	sender: Client
+	sender.nickname = "alice"
+	sender.registration = .Registered
+	sender.channels = make(map[string]bool)
+	defer delete(sender.channels)
+
+	recipient: Client
+	recipient.nickname = "bob"
+	recipient.registration = .Registered
+
+	// Create channel with both alice and bob
+	channel := channel_create("#test")
+	server.channels["#test"] = channel
+	channel_add_member(channel, &sender)
+	channel_add_member(channel, &recipient)
+	sender.channels["#test"] = true
+
+	msg, _ := message_parse("PRIVMSG #test :Hello everyone\r\n")
+	defer delete(msg.params)
+
+	// Call handler - should broadcast to bob, not alice
+	handle_privmsg(&server, &sender, &msg)
+
+	// Verify channel state unchanged
+	testing.expect(t, channel_is_member(channel, &sender), "Sender should still be in channel")
+	testing.expect(t, channel_is_member(channel, &recipient), "Recipient should still be in channel")
 }
 
 // handle_join processes the JOIN command

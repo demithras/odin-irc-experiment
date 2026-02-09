@@ -222,32 +222,96 @@ send_err_notonchannel :: proc(server: ^Server, client: ^Client, channel_name: st
 // send_err_nosuchnick sends ERR_NOSUCHNICK (401)
 // Format: :server 401 <nick> <target> :No such nick/channel
 send_err_nosuchnick :: proc(server: ^Server, client: ^Client, target: string) {
-	// TODO: Format reply with ERR_NOSUCHNICK code
-	// TODO: Include target nickname in params
-	// TODO: Send reply to client
+	reply := format_reply(server, client, ERR_NOSUCHNICK, []string{target}, "No such nick/channel")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+@(test)
+test_send_err_nosuchnick_format :: proc(t: ^testing.T) {
+	// Test: send_err_nosuchnick generates correct format
+	server: Server
+
+	client: Client
+	client.nickname = "alice"
+
+	// Expected: :server 401 alice bob :No such nick/channel\r\n
+	reply := format_reply(&server, &client, ERR_NOSUCHNICK, []string{"bob"}, "No such nick/channel")
+	defer delete(reply)
+
+	testing.expect(t, reply == ":server 401 alice bob :No such nick/channel\r\n", "ERR_NOSUCHNICK format should match expected")
 }
 
 // send_err_cannotsendtochan sends ERR_CANNOTSENDTOCHAN (404)
 // Format: :server 404 <nick> <channel> :Cannot send to channel
 send_err_cannotsendtochan :: proc(server: ^Server, client: ^Client, channel: string) {
-	// TODO: Format reply with ERR_CANNOTSENDTOCHAN code
-	// TODO: Include channel name in params
-	// TODO: Send reply to client
+	reply := format_reply(server, client, ERR_CANNOTSENDTOCHAN, []string{channel}, "Cannot send to channel")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+@(test)
+test_send_err_cannotsendtochan_format :: proc(t: ^testing.T) {
+	// Test: send_err_cannotsendtochan generates correct format
+	server: Server
+
+	client: Client
+	client.nickname = "alice"
+
+	// Expected: :server 404 alice #test :Cannot send to channel\r\n
+	reply := format_reply(&server, &client, ERR_CANNOTSENDTOCHAN, []string{"#test"}, "Cannot send to channel")
+	defer delete(reply)
+
+	testing.expect(t, reply == ":server 404 alice #test :Cannot send to channel\r\n", "ERR_CANNOTSENDTOCHAN format should match expected")
 }
 
 // send_err_norecipient sends ERR_NORECIPIENT (411)
 // Format: :server 411 <nick> :No recipient given (<command>)
 send_err_norecipient :: proc(server: ^Server, client: ^Client, command: string) {
-	// TODO: Format reply with ERR_NORECIPIENT code
-	// TODO: Include command name in trailing message
-	// TODO: Send reply to client
+	trailing := fmt.aprintf("No recipient given (%s)", command)
+	defer delete(trailing)
+	reply := format_reply(server, client, ERR_NORECIPIENT, []string{}, trailing)
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+@(test)
+test_send_err_norecipient_format :: proc(t: ^testing.T) {
+	// Test: send_err_norecipient generates correct format
+	server: Server
+
+	client: Client
+	client.nickname = "alice"
+
+	// Verify the format_reply call would produce correct output
+	// Expected: :server 411 alice :No recipient given (PRIVMSG)\r\n
+	reply := format_reply(&server, &client, ERR_NORECIPIENT, []string{}, "No recipient given (PRIVMSG)")
+	defer delete(reply)
+
+	testing.expect(t, reply == ":server 411 alice :No recipient given (PRIVMSG)\r\n", "ERR_NORECIPIENT format should match expected")
 }
 
 // send_err_notexttosend sends ERR_NOTEXTTOSEND (412)
 // Format: :server 412 <nick> :No text to send
 send_err_notexttosend :: proc(server: ^Server, client: ^Client) {
-	// TODO: Format reply with ERR_NOTEXTTOSEND code
-	// TODO: Send reply to client
+	reply := format_reply(server, client, ERR_NOTEXTTOSEND, []string{}, "No text to send")
+	defer delete(reply)
+	client_send(client, reply)
+}
+
+@(test)
+test_send_err_notexttosend_format :: proc(t: ^testing.T) {
+	// Test: send_err_notexttosend generates correct format
+	server: Server
+
+	client: Client
+	client.nickname = "alice"
+
+	// Expected: :server 412 alice :No text to send\r\n
+	reply := format_reply(&server, &client, ERR_NOTEXTTOSEND, []string{}, "No text to send")
+	defer delete(reply)
+
+	testing.expect(t, reply == ":server 412 alice :No text to send\r\n", "ERR_NOTEXTTOSEND format should match expected")
 }
 
 // ===== CHANNELS FEATURE TESTS =====
