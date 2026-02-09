@@ -1,6 +1,7 @@
 package irc
 
 import "core:testing"
+import "core:strings"
 
 // Channel represents an IRC channel
 Channel :: struct {
@@ -11,13 +12,14 @@ Channel :: struct {
 // channel_create creates a new channel instance
 channel_create :: proc(name: string) -> ^Channel {
 	channel := new(Channel)
-	channel.name = name
+	channel.name = strings.clone(name)
 	channel.members = make(map[^Client]bool)
 	return channel
 }
 
 // channel_destroy cleans up channel resources
 channel_destroy :: proc(channel: ^Channel) {
+	delete(channel.name)
 	delete(channel.members)
 	free(channel)
 }
@@ -110,4 +112,24 @@ test_channel_is_member :: proc(t: ^testing.T) {
 	channel_add_member(channel, &client2)
 	testing.expect(t, channel_is_member(channel, &client1), "Client1 should still be member")
 	testing.expect(t, channel_is_member(channel, &client2), "Client2 should now be member")
+}
+
+@(test)
+test_channel_name_string_lifetime :: proc(t: ^testing.T) {
+	// Test: channel.name should persist after source string is overwritten
+	// Create channel from a local buffer
+	buffer: [32]byte
+	copy(buffer[:], "#test")
+	channel_name_str := string(buffer[:5])
+
+	channel := channel_create(channel_name_str)
+	defer channel_destroy(channel)
+
+	// Overwrite the buffer (simulating string source being reused/freed)
+	for i := 0; i < 32; i += 1 {
+		buffer[i] = 'x'
+	}
+
+	// channel.name should still be valid (not corrupted)
+	testing.expect(t, channel.name == "#test", "Channel name should persist after source buffer overwritten")
 }

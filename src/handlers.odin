@@ -365,8 +365,9 @@ test_handle_privmsg_to_channel_not_member :: proc(t: ^testing.T) {
 	server.channels = make(map[string]^Channel)
 	server.nicknames = make(map[string]^Client)
 	defer {
-		for name, ch in server.channels {
+		for key, ch in server.channels {
 			channel_destroy(ch)
+			delete(key)
 		}
 		delete(server.channels)
 		delete(server.nicknames)
@@ -378,7 +379,7 @@ test_handle_privmsg_to_channel_not_member :: proc(t: ^testing.T) {
 
 	// Create channel without alice
 	channel := channel_create("#test")
-	server.channels["#test"] = channel
+	server.channels[strings.clone("#test")] = channel
 
 	msg, _ := message_parse("PRIVMSG #test :Hello\r\n")
 	defer delete(msg.params)
@@ -396,8 +397,9 @@ test_handle_privmsg_to_channel_success :: proc(t: ^testing.T) {
 	server.channels = make(map[string]^Channel)
 	server.nicknames = make(map[string]^Client)
 	defer {
-		for name, ch in server.channels {
+		for key, ch in server.channels {
 			channel_destroy(ch)
+			delete(key)
 		}
 		delete(server.channels)
 		delete(server.nicknames)
@@ -415,7 +417,7 @@ test_handle_privmsg_to_channel_success :: proc(t: ^testing.T) {
 
 	// Create channel with both alice and bob
 	channel := channel_create("#test")
-	server.channels["#test"] = channel
+	server.channels[strings.clone("#test")] = channel
 	channel_add_member(channel, &sender)
 	channel_add_member(channel, &recipient)
 	sender.channels["#test"] = true
@@ -454,7 +456,8 @@ handle_join :: proc(server: ^Server, client: ^Client, message: ^Message) {
 	channel, channel_exists := server.channels[channel_name]
 	if !channel_exists {
 		channel = channel_create(channel_name)
-		server.channels[channel_name] = channel
+		// Clone channel_name for use as map key (it will be freed when message is destroyed)
+		server.channels[strings.clone(channel_name)] = channel
 	}
 
 	// Add client to channel
@@ -534,6 +537,13 @@ handle_part :: proc(server: ^Server, client: ^Client, message: ^Message) {
 	// Destroy channel if empty
 	if channel_empty {
 		channel_destroy(channel)
+		// Free the cloned map key before removing
+		for key, ch in server.channels {
+			if ch == channel {
+				delete(key)
+				break
+			}
+		}
 		delete_key(&server.channels, channel_name)
 	}
 }
@@ -574,8 +584,9 @@ test_handle_join_valid :: proc(t: ^testing.T) {
 	server.channels = make(map[string]^Channel)
 	server.nicknames = make(map[string]^Client)
 	defer {
-		for name, ch in server.channels {
+		for key, ch in server.channels {
 			channel_destroy(ch)
+			delete(key)
 		}
 		delete(server.channels)
 		delete(server.nicknames)
@@ -641,8 +652,9 @@ test_handle_join_second_user :: proc(t: ^testing.T) {
 	server.channels = make(map[string]^Channel)
 	server.nicknames = make(map[string]^Client)
 	defer {
-		for name, ch in server.channels {
+		for key, ch in server.channels {
 			channel_destroy(ch)
+			delete(key)
 		}
 		delete(server.channels)
 		delete(server.nicknames)
@@ -690,8 +702,9 @@ test_handle_part_successful :: proc(t: ^testing.T) {
 	server.channels = make(map[string]^Channel)
 	server.nicknames = make(map[string]^Client)
 	defer {
-		for name, ch in server.channels {
+		for key, ch in server.channels {
 			channel_destroy(ch)
+			delete(key)
 		}
 		delete(server.channels)
 		delete(server.nicknames)
@@ -760,8 +773,9 @@ test_handle_part_not_in_channel :: proc(t: ^testing.T) {
 	server.channels = make(map[string]^Channel)
 	server.nicknames = make(map[string]^Client)
 	defer {
-		for name, ch in server.channels {
+		for key, ch in server.channels {
 			channel_destroy(ch)
+			delete(key)
 		}
 		delete(server.channels)
 		delete(server.nicknames)
@@ -807,8 +821,9 @@ test_handle_part_channel_destroyed_when_empty :: proc(t: ^testing.T) {
 	server.channels = make(map[string]^Channel)
 	server.nicknames = make(map[string]^Client)
 	defer {
-		for name, ch in server.channels {
+		for key, ch in server.channels {
 			channel_destroy(ch)
+			delete(key)
 		}
 		delete(server.channels)
 		delete(server.nicknames)

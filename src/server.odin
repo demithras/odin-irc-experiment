@@ -55,9 +55,10 @@ server_destroy :: proc(server: ^Server) {
 	}
 	delete(server.nicknames)
 
-	// Destroy all channels
-	for name, channel in server.channels {
+	// Destroy all channels and free cloned keys
+	for key, channel in server.channels {
 		channel_destroy(channel)
+		delete(key)
 	}
 	delete(server.channels)
 
@@ -357,15 +358,16 @@ test_server_broadcast_to_channel :: proc(t: ^testing.T) {
 	server: Server
 	server.channels = make(map[string]^Channel)
 	defer {
-		for name, ch in server.channels {
+		for key, ch in server.channels {
 			channel_destroy(ch)
+			delete(key)
 		}
 		delete(server.channels)
 	}
 
 	// Create channel with 3 members
 	channel := channel_create("#test")
-	server.channels["#test"] = channel
+	server.channels[strings.clone("#test")] = channel
 
 	client1: Client
 	client1.nickname = "alice"
@@ -396,15 +398,16 @@ test_server_broadcast_to_channel_with_exclude :: proc(t: ^testing.T) {
 	server: Server
 	server.channels = make(map[string]^Channel)
 	defer {
-		for name, ch in server.channels {
+		for key, ch in server.channels {
 			channel_destroy(ch)
+			delete(key)
 		}
 		delete(server.channels)
 	}
 
 	// Create channel with 2 members
 	channel := channel_create("#test")
-	server.channels["#test"] = channel
+	server.channels[strings.clone("#test")] = channel
 
 	client1: Client
 	client1.nickname = "alice"
