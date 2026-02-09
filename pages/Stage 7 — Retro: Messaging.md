@@ -1,0 +1,120 @@
+- **Stage 7 — Retro: Messaging** #stage/7 #agent/retro
+  status:: complete
+  agent:: sonnet-4.5
+  feature:: [[Messaging]]
+  hypothesis:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
+  input:: [[Stage 2 — Keyword TDD: Messaging]], [[Stage 3 — Architecture: Messaging]], [[Stage 4 — Contract: Messaging]], [[Stage 5 — Implementation: Messaging]], [[Stage 6 — Integration: Messaging]], [[Stage 7 — Retro: Channels]], [[Human Decisions]], [[Pipeline Overview]]
+  output:: [[logs/s7-retro-messaging.md]], updated agent files (2), [[Pipeline Overview]] (hypothesis evidence + Messaging status)
+  bead:: [[irc-5z4]]
+  - **Summary**
+    - Third full feature iteration (S2→S6), first to validate ALL Channels retro improvements
+    - 6 things went well (all 4 Channels fixes validated + S4 predictive value + context managed)
+    - 3 things went wrong (1 string bug in existing code, S4 gap, systemic audit issue)
+    - Applied 4 targeted improvements (S4 skeleton verification, S5 existing code audit, codebase audit bead, Pipeline Overview update)
+    - **Key finding**: Channels retro improvements WORK when followed. Pipeline now trustable for single-feature iterations.
+  - **What Went Well** #retro/wins
+    - **S3 Skeleton-Only Rule Enforced** — Messaging S3 produced TODO-only proc bodies (verified line 59-69)
+      - Result: S5 had 6 genuine TDD cycles with RED failures (vs Channels: rubber stamp, 13 tests pass first run)
+      - Evidence for [[H2 — Pipeline Trust]]: Stage boundary enforcement restored S5 TDD value
+    - **String Lifetime Audit Executed (New Code Clean)** — S5 audited handle_privmsg per protocol
+      - All strings in handle_privmsg transient (message params, not stored)
+      - Prefixes properly managed (aprintf + defer delete)
+      - Result: ZERO string lifetime bugs in NEW Messaging code
+      - Evidence for [[H1 — Idiomatic Odin]]: Agent follows systematic checklist when given one
+    - **Immediate Git Commits After Every Stage** — 6 commits in journal (S2 15:17, S3 15:23, S4 15:32, S5 15:38, bug fix 15:53, S6 15:58)
+      - Pattern: commit immediately after agent returns, before closing bead
+      - Zero risk of data loss (vs Channels: no commits until human intervention)
+      - Evidence for [[H2 — Pipeline Trust]]: Mandatory checkpoints work
+    - **Orchestrator Role Boundaries Maintained** — NO source file reads by orchestrator
+      - S6 bug discovery → orchestrator created bead, delegated to S5
+      - Contrast with Channels: orchestrator debugged handlers.odin directly
+      - Evidence for [[H2 — Pipeline Trust]]: Clean separation of concerns
+    - **Context Window Managed Successfully** — 50 minute session, no autocompact, no overflow
+      - S2-S6 + bug fix + S7 all fit within context
+      - Messaging-sized features (~8 scenarios, 1-2 bugs) are tractable
+      - Evidence for [[H2 — Pipeline Trust]]: Context is hard constraint, current sizing works
+    - **S4 Contract Predicted S6 Gap** — S4 flagged RealBackend.send_privmsg missing
+      - S6 implemented gap per S4 recommendation → no surprises
+      - Pattern confirmed (Channels S4 flagged send_join/send_part → same smooth flow)
+      - Evidence for [[H2 — Pipeline Trust]]: S4 predictive value validated twice
+  - **What Went Wrong** #retro/issues
+    - **String Lifetime Bug in Existing Code (irc-qo0)** — Found in Channels code during Messaging S6
+      - Location 1: handle_join uses `channel_name` as map key without `strings.clone()`
+      - Location 2: channel_create stores `channel.name = name` without clone
+      - Impact: Map key becomes dangling pointer after message cleanup → ERR_NOSUCHCHANNEL for valid channel
+      - This is **fourth instance** of string lifetime bugs (irc-qhr, irc-zfb, irc-p45, irc-qo0)
+      - Root cause: S5 audit only covers NEW code, not existing code that new feature interacts with
+      - Evidence for [[H1 — Idiomatic Odin]]: Agent has string lifetime blindspot for existing code
+    - **S4 Didn't Verify S3 Skeleton Constraint** — S4 assumed S3 followed protocol
+      - Gap: If S3 over-delivers again (like Channels), S4 won't catch it before S5
+      - Messaging got lucky: S3 agent followed protocol correctly
+      - Root cause: No verification step in S4 for skeleton constraint
+      - Evidence for [[H2 — Pipeline Trust]]: Protocols need verification, not just documentation ("trust but verify")
+    - **Fourth String Lifetime Bug Indicates Systemic Issue** — 4 bugs across 2 features (3 in Channels, 1 in Messaging existing code)
+      - Pattern: string slices from message params stored in persistent structures without clone
+      - Common locations: Client fields, Server map keys, Channel fields
+      - Why S5 audit doesn't catch: only audits code written DURING current S5, not existing code from prior features
+      - Systemic issue: **Odin codebase never got full string lifetime audit**, only incremental audits per feature
+      - Evidence for [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]]: Need one-time comprehensive audit of entire codebase
+  - **Improvements Applied** #retro/fixes
+    - **S4 Verify S3 Skeleton Constraint** — Updated [[.claude/agents/stage-4-contract.md]]
+      - Added "Skeleton Verification" section before contract clause analysis
+      - S4 reads Odin files modified by S3, verifies proc bodies contain ONLY TODO comments
+      - If S3 over-delivered: STOP, report to orchestrator, decision: revert or mark S5 as verification-only
+      - Rationale: S4 is last safety check before S5 TDD begins
+    - **S5 Audit Both New and Existing Code** — Updated [[.claude/agents/stage-5-implementation.md]]
+      - Extended "String Lifetime Audit" with "Part B: Existing Code Audit"
+      - For every EXISTING proc that new feature CALLS or INTERACTS WITH: audit for string lifetime issues
+      - If bug found: write test (RED), fix with clone (GREEN), mark as "retroactive fix"
+      - Rationale: Integration between new and existing code is where bugs surface
+    - **Create P1 Bead for Full Codebase String Lifetime Audit** (deferred to orchestrator)
+      - One-time comprehensive audit of entire `src/` directory
+      - Scope: all structs with string fields, all string assignments, all map keys
+      - Goal: clear all dormant string lifetime bugs before next feature
+      - Rationale: Four bugs in two features → codebase not clean, incremental audit insufficient
+    - **Updated [[pages/Pipeline Overview.md]]** — Messaging S2-S7 complete, hypothesis evidence updated
+      - Messaging S2-S7 all marked ✅ complete
+      - H1: Still MIXED (new evidence: audit works for new code, blindspot for existing)
+      - H2: VALIDATED WITH CONSTRAINTS (upgraded from "requires enforcement")
+      - H3: Still POSITIVE (pattern holds across 2 features)
+  - **Hypothesis Evidence** #retro/hypotheses
+    - **[[H1 — Idiomatic Odin]]: MIXED** *(model)*
+      - Positive: S5 string audit works for NEW code (handle_privmsg clean), S3 architectural decisions sound, S5 TDD implementations idiomatic (6 cycles)
+      - Negative: Fourth string lifetime bug (irc-qo0 in existing Channels code), agent doesn't proactively audit existing code, pattern repeats
+      - Net: Agent writes idiomatic Odin when following systematic checklists. Cannot independently detect string lifetime issues in existing code without explicit prompt.
+      - Change from Channels: Still MIXED. New evidence confirms both strengths (checklist compliance) and weaknesses (reactive, not proactive).
+    - **[[H2 — Pipeline Trust]]: VALIDATED WITH CONSTRAINTS** *(model)*
+      - Positive: All 4 Channels retro improvements validated (S3 skeleton → S5 TDD, string audit → 0 new bugs, git commits → 6 commits, orchestrator boundaries → no source reads), S4 predictive value confirmed, S6 caught existing bug, context managed
+      - Negative: S4 didn't verify S3 skeleton (gap in verification chain), S5 audit scope too narrow (new only), fourth string bug indicates systemic issue
+      - Key insight: Protocols work when **followed AND verified**. Messaging proves written protocols → agent compliance, but verification protocols needed.
+      - Change from Channels: "REQUIRES EXPLICIT ENFORCEMENT" → **VALIDATED WITH CONSTRAINTS**. Pipeline trustable when protocols have prescription (what to do) AND verification (check it was done).
+    - **[[H3 — Logseq Traceability]]: POSITIVE — Pattern Holds** *(fact)*
+      - All 6 Messaging stages produced dual artifacts (detail logs + Logseq pages)
+      - Journal SES-20260209-01 chronicled orchestrator decisions in real-time
+      - S7 retro reconstructed full iteration from logs alone (no human memory)
+      - Cross-linking works (Logseq pages ↔ logs)
+      - Pattern validation: Second feature (Messaging) confirms pattern from first (Channels)
+      - Change from Channels: Still POSITIVE. Strong confirmation evidence.
+  - **Comparison with Channels** #retro/comparison
+    - S3 Skeleton: Channels over-delivered → Messaging skeleton-only ✅ **FIXED**
+    - S5 TDD: Channels rubber stamp → Messaging 6 RED→GREEN cycles ✅ **FIXED**
+    - String Bugs: Channels 3 bugs (2 new) → Messaging 0 bugs in new code, 1 in existing ✅ **IMPROVED**
+    - Git Commits: Channels none → Messaging 6 commits ✅ **FIXED**
+    - Orchestrator: Channels debugged → Messaging summaries only ✅ **FIXED**
+    - Context: Channels overflow → Messaging 50 min, managed ✅ **IMPROVED**
+    - Summary: **4/6 critical failures FIXED, 2/6 improved**. Messaging is clean validation of Channels retro.
+  - **Recommendations for Next Iteration (Keepalive)** #retro/next
+    - **Run Full Codebase String Lifetime Audit BEFORE Keepalive S2** — P1 bead, higher priority than feature
+      - Success metric: Keepalive S6 finds ZERO string lifetime bugs
+    - **S4 Verify S3 Skeleton** — protocol update applied, agent will check
+      - Success metric: If Keepalive S3 over-delivers, S4 catches and reports
+    - **S5 Audit New + Existing Code** — protocol update applied, agent will audit interactions
+      - Success metric: If Keepalive touches existing procs with string bugs, S5 finds them (not S6)
+    - **Continue Immediate Git Commits** — no change needed, validated in Messaging
+      - Success metric: Keepalive has commits after S2, S3, S4, S5, S6
+    - **Consider Sprint Planning for Larger Features** — if Keepalive >8 scenarios, split
+      - Success metric: Keepalive completes without context overflow
+  - **Next Action**
+    - Orchestrator decision: run codebase string audit first OR proceed with Keepalive and fix reactively
+  - **Detail Log**
+    - Full analysis: [[logs/s7-retro-messaging.md]]

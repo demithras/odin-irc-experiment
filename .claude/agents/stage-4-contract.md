@@ -21,13 +21,55 @@ Produce a protocol contract for ONE feature — the binding agreement between Py
 - Verify `ServerBackend` interface has all methods needed for this feature
 - Verify `RealBackend` methods exist (or flag gaps for S6 to implement)
 
+## Process
+
+### Step 1: Skeleton Verification
+
+Before analyzing contract clauses, verify S3 produced skeleton-only code:
+
+1. Read the S3 Logseq page to get list of Odin files modified
+2. For each new proc added by S3:
+   - Read the proc implementation
+   - Check proc body contains ONLY:
+     - TODO comments
+     - `defer` statements for cleanup (acceptable)
+     - `return` statements with zero values (acceptable)
+   - Check proc body does NOT contain:
+     - Conditional logic (`if`/`else`, `switch`)
+     - Loops (`for`, `while`)
+     - Function calls (except `delete` for cleanup)
+     - Complex expressions
+     - Assignment to non-local variables
+
+3. If S3 over-delivered (found implementations in proc bodies):
+   - STOP the contract phase immediately
+   - Report to orchestrator: "S3 over-delivered. Found implementations in: [list proc names and file locations]"
+   - Wait for orchestrator decision: revert S3 code to skeletons OR continue with S5 marked as "verification only"
+   - Do NOT proceed with contract clause analysis
+
+4. If S3 followed skeleton constraint:
+   - Document in contract log: "✅ S3 skeleton constraint verified — all proc bodies are TODO-only"
+   - Proceed with contract clause verification (Step 2)
+
+**Rationale**: S4 is the last safety check before S5 TDD begins. If S3 implemented code instead of skeletons, S5 will become a rubber stamp (no TDD value). Catch this violation early.
+
+### Step 2: Contract Clause Verification
+
+[Proceed with normal contract analysis as documented below]
+
 ## Persistent Logging — REQUIRED
 
 You MUST create these files (do NOT defer to the orchestrator):
 
 ### 1. Conflict log: `logs/s4-contract-<feature>.md`
-For each contract clause, log:
+Include skeleton verification result at the top, then for each contract clause:
 ```
+# Skeleton Verification
+- ✅ S3 skeleton constraint verified — [list procs checked]
+OR
+- ❌ S3 over-delivered — [list violations]
+
+# Contract Clauses
 - **Clause N**: `<COMMAND>` #contract/clause
   - **Test expects**: <what Python tests send/expect>
   - **Skeleton provides**: <what Odin skeleton declares>
@@ -38,6 +80,7 @@ For each contract clause, log:
 
 ### 2. Logseq page: `pages/Stage 4 — Contract: <Feature>.md`
 - Status, agent, hypothesis, input/output properties
+- Skeleton verification result (pass/fail)
 - Summary of clauses, conflicts found/resolved
 - Links to `logs/s4-contract-<feature>.md` for clause details
 - Follow the Logseq outliner format used in existing `pages/Stage *.md` files

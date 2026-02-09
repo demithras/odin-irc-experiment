@@ -4,11 +4,11 @@
   hypotheses:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
   - **Hypotheses Under Test**
     - [[H1 — Idiomatic Odin]]: Agentic architecture → good code in unfamiliar language
-      evidence:: **MIXED** — Positive: S3 data structures correct (pointer-based sets, mutex reuse), S5 fixed bugs idiomatically (clone + defer delete); Negative: String lifetime blindspot (2 bugs in Channels: irc-qhr, irc-p45), agent doesn't fully understand Odin string semantics (strings are slices, not owned values); systematic lifetime audit needed in S5
+      evidence:: **MIXED** — Positive: S3 data structures correct, S5 string audit works for NEW code (Messaging handle_privmsg clean), S5 TDD implementations idiomatic; Negative: String lifetime blindspot for EXISTING code (4th bug irc-qo0 in Channels code found during Messaging S6), agent doesn't proactively audit existing code; systematic audit needed for entire codebase, not just new features
     - [[H2 — Pipeline Trust]]: Full BDD→TDD pipeline → trustable to AI agents
-      evidence:: **REQUIRES EXPLICIT ENFORCEMENT** — Positive: S2 strict TDD (Channels vs Connection), S4 predictive value (RealBackend gap), S6 caught real bugs; Negative: S3/S5 boundary blur (Channels S3 over-delivered → S5 rubber stamp with zero bugs found), context overflow (Channels too large), no git commits until human intervened, string lifetime blindspot; key insight: when S3 implements, S5 loses TDD value; pipeline stages must have clear responsibilities
+      evidence:: **VALIDATED WITH CONSTRAINTS** — Messaging iteration validates ALL Channels retro improvements: S3 skeleton-only → S5 genuine TDD (6 cycles), immediate git commits (6 commits), orchestrator role boundaries (no source reads), context window managed (50 min, no overflow); BUT: S5 audit scope needs expansion (new + existing code), S4 needs skeleton verification; key insight: protocols work when followed AND verified; pipeline trustable for single-feature iterations when protocols have both prescription (what to do) and verification (check it was done)
     - [[H3 — Logseq Traceability]]: Agents → meaningful Logseq traceability graph
-      evidence:: **POSITIVE — Pattern Validated** — All 5 Channels stages produced persistent logs (detail + Logseq pages); Human Decisions captured 6 interventions (entries 7-12) with context; Journal chronicled real-time decisions (SES-20260206-03); S7 retro reconstructed full iteration from artifacts alone; Connection fix (agents write files directly) validated by Channels success; pattern works when agents create files directly
+      evidence:: **POSITIVE — Pattern Holds** — All 6 Messaging stages produced persistent logs (detail + Logseq); S7 retro reconstructed full iteration from artifacts; journal shows real-time orchestrator decisions; pattern established across 2 features (Channels + Messaging); traceability consistent when agents create files directly
   - **Completed Stages (All Features)**
     - [[Stage 0 — Interview]] #stage/0
       status:: completed
@@ -29,7 +29,13 @@
       - `irc-uv1` S5 Implementation — ✅ complete (37 Odin tests, 13 passed first run + 3 bug fixes routed from S6)
       - `irc-q9d` S6 Integration — ✅ complete (7/7 scenarios pass, 3 bugs fixed: irc-qhr, irc-zfb, irc-p45)
       - `irc-3ck` S7 Retro — ✅ complete (6 improvements applied, hypothesis evidence updated)
-    - **Feature: Messaging** `irc-97w` — waiting
+    - **Feature: Messaging** `irc-97w`
+      - `irc-4yf` S2 Keyword TDD — ✅ complete (8 TDD cycles, 54 unit + 22 BDD)
+      - `irc-s5h` S3 Architecture — ✅ complete (skeleton-only ✅, 7 decisions)
+      - `irc-468` S4 Contract — ✅ complete (7 clauses, RealBackend gap flagged)
+      - `irc-2u2` S5 Implementation — ✅ complete (6 TDD cycles, 13 new tests, string audit ✅)
+      - `irc-isn` S6 Integration — ✅ complete (8/8 scenarios, 1 bug in existing code: irc-qo0)
+      - `irc-5z4` S7 Retro — ✅ complete (4 improvements applied, hypothesis evidence updated)
     - **Feature: Keepalive** `irc-b9h` — waiting
     - **Feature: Disconnection** `irc-zpw` — waiting
   - **Agent Files** (`.claude/agents/`)

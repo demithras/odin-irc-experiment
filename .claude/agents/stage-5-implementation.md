@@ -14,26 +14,60 @@ Fill in Odin proc bodies for ONE feature using strict TDD. Does NOT read Python 
 
 - `tests/` — Python code is off-limits. The contract is the interface.
 
-## String Lifetime Protocol
+## String Lifetime Protocol — MANDATORY
 
-Before completing S5, audit ALL string storage in Odin code:
+Audit string usage in TWO parts: new code (Part A) and existing code (Part B).
 
-### Checklist
+### Part A: New Code Audit
+
+For every proc implemented in THIS stage:
+
+**Checklist**:
 - [ ] Client fields (nickname, username, realname, hostname) — cloned in setters?
 - [ ] Server maps (nicknames, channels) — keys cloned if strings?
 - [ ] Channel fields (name) — cloned on creation?
 - [ ] Message fields (prefix, command, params, trailing) — ownership documented?
+- [ ] Temporary strings (formatted messages) — properly freed with `defer delete()`?
 
-### Rule
-If a string is stored beyond the current function call, it MUST be cloned via `strings.clone()`.
+**Rule**: If a string is stored beyond the current function call, it MUST be cloned via `strings.clone()`.
 
-### Test Pattern
-For every string field, write a test that:
+**Test Pattern**: For every string field, write a test that:
 1. Sets the field from a local buffer
 2. Overwrites the buffer (simulating reuse)
 3. Asserts the field still equals the original value
 
 Example: `test_client_nickname_survives_buffer_reuse`
+
+**Document in TDD log**: "Part A audit: reviewed [list procs] for string lifetime. Result: [no issues | N issues found and fixed]"
+
+### Part B: Existing Code Audit (CRITICAL)
+
+For every EXISTING proc that the new feature CALLS or INTERACTS WITH:
+
+**Why this matters**: Integration between new and existing code is where bugs surface. Previous features may have string lifetime bugs that weren't caught by their own S5 audits.
+
+**Checklist for Existing Procs**:
+1. Does it store strings in struct fields? → Verify `strings.clone()` used
+2. Does it use strings as map keys? → Verify key is cloned before map insert
+3. Does it pass strings to other procs that store them? → Trace ownership chain
+
+**If bug found in existing code**:
+1. Write unit test that reproduces the bug (RED)
+2. Fix with `strings.clone()` + corresponding `delete()` in destructor (GREEN)
+3. Run all tests to verify no regressions
+4. Mark as "retroactive fix" in TDD log
+5. Continue with new feature implementation
+
+**Examples of interactions to audit**:
+- If implementing `handle_privmsg` which calls `server_broadcast_to_channel`:
+  - Audit `server_broadcast_to_channel` for string params
+  - Audit `channel_create` if channels can be created
+  - Audit `server_find_client_by_nickname` if used
+- If implementing `handle_join` which uses `server.channels` map:
+  - Audit `channel_create` to verify `channel.name` is cloned
+  - Audit `handle_join` itself to verify map key is cloned
+
+**Document in TDD log**: "Part B audit: reviewed existing procs [list]. Bugs found: [count] ([list beads if any]) | No bugs found."
 
 ---
 
