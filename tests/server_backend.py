@@ -522,3 +522,34 @@ class RealBackend(ServerBackend):
             List of channel names
         """
         return list(self._client_channels.get(client_name, set()))
+
+    def send_privmsg(self, sender_name, target, message_text):
+        """Send PRIVMSG command for a client.
+
+        Args:
+            sender_name: Client identifier sending the message
+            target: Channel name or user nickname
+            message_text: Message content
+
+        Returns:
+            List of response strings (empty if successful, error if failed)
+        """
+        sender_client = self.clients[sender_name]
+        sender_client.send_raw(f"PRIVMSG {target} :{message_text}")
+        time.sleep(0.15)  # Allow server to process and broadcast
+
+        # Read sender's response (empty if successful, error otherwise)
+        sender_responses = self._read_responses(sender_client, max_messages=1, timeout=0.3, stop_codes=["401", "403", "404", "411", "412"])
+        for msg in sender_responses:
+            sender_client.messages.append(msg)
+
+        # If no error, poll ALL other clients for PRIVMSG delivery
+        # (multi-client pattern from send_join/send_part)
+        if not sender_responses:  # Empty = success
+            for other_name, other_client in self.clients.items():
+                if other_name != sender_name:
+                    other_responses = self._read_responses(other_client, max_messages=1, timeout=0.3)
+                    for msg in other_responses:
+                        other_client.messages.append(msg)
+
+        return sender_responses
