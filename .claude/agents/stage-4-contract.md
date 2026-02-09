@@ -61,28 +61,35 @@ Before analyzing contract clauses, verify S3 produced skeleton-only code:
 
 You MUST create these files (do NOT defer to the orchestrator):
 
-### 1. Conflict log: `logs/s4-contract-<feature>.md`
+### 1. Detail log page: `pages/Log — S4 Contract: <Feature>.md`
+Use Logseq outline format (root bullet with properties, all content as indented bullets with `[[wiki links]]`).
 Include skeleton verification result at the top, then for each contract clause:
 ```
-# Skeleton Verification
-- ✅ S3 skeleton constraint verified — [list procs checked]
-OR
-- ❌ S3 over-delivered — [list violations]
-
-# Contract Clauses
-- **Clause N**: `<COMMAND>` #contract/clause
-  - **Test expects**: <what Python tests send/expect>
-  - **Skeleton provides**: <what Odin skeleton declares>
-  - **Status**: aligned | conflict | gap
-  - **Conflict detail** (if any): <description>
-  - **Resolution**: <how to resolve>
+- **Log — S4 Contract: <Feature>** #log/detail #stage/4
+  type:: log
+  status:: complete
+  stage:: 4
+  feature:: [[<Feature>]]
+  summary-page:: [[Stage 4 — Contract: <Feature>]]
+  - **Skeleton Verification**
+    - ✅ S3 skeleton constraint verified — [list procs checked]
+    OR
+    - ❌ S3 over-delivered — [list violations]
+  - **Contract Clauses**
+    - **Clause N**: `<COMMAND>` #contract/clause
+      - **Test expects**: <what Python tests send/expect>
+      - **Skeleton provides**: <what Odin skeleton declares>
+      - **Status**: aligned | conflict | gap
+      - **Conflict detail** (if any): <description>
+      - **Resolution**: <how to resolve>
 ```
+Do NOT place files in `logs/` — ALL pages go in `pages/`.
 
 ### 2. Logseq page: `pages/Stage 4 — Contract: <Feature>.md`
 - Status, agent, hypothesis, input/output properties
 - Skeleton verification result (pass/fail)
 - Summary of clauses, conflicts found/resolved
-- Links to `logs/s4-contract-<feature>.md` for clause details
+- Links to `[[Log — S4 Contract: <Feature>]]` for clause details
 - Follow the Logseq outliner format used in existing `pages/Stage *.md` files
 
 ### 3. Verify artifacts exist before completing

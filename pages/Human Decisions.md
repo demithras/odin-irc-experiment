@@ -118,3 +118,11 @@
     - **Decision**: All pipeline stage agents should use `mode: "bypassPermissions"` since they write to known, safe directories (`logs/`, `pages/`, `src/`, `tests/`, `docs/`).
     - **Impact**: Update orchestrator protocol to mandate `bypassPermissions` for all stage agents.
     - **Evidence for [[H2 — Pipeline Trust]]**: Autonomous pipeline requires autonomous agents. Permission prompts are friction that undermines trust in the pipeline's ability to run unattended.
+  - **Entry 14** — Logs Migration: `logs/` Eliminated, All Pages in Logseq Format #decision/architecture
+    stage:: all
+    date:: 2026-02-09
+    - **Found**: 20 detail log files in `logs/` directory were invisible to Logseq (not in `pages/`, not in outline format). Broken `[[logs/...]]` wiki links across summary pages and journals. Half of project traceability data outside the knowledge graph.
+    - **Root cause**: Original CLAUDE.md design separated "detail logs" (plain markdown in `logs/`) from "Logseq pages" (outline format in `pages/`). Agents followed this two-tier convention exactly as instructed.
+    - **Decision**: Eliminate `logs/` directory entirely. All artifacts go to `pages/` in Logseq outline format. Detail logs use naming convention `Log — S<N> <Stage>: <Feature>.md`.
+    - **Impact**: Migrated 20 files (7,162 lines) to Logseq format in `pages/`. Updated 8 agent protocol files. Fixed 20+ broken wiki links across journals and summary pages. Deleted `logs/` directory.
+    - **Evidence for [[H3 — Logseq Traceability]]**: Traceability requires ALL artifacts in the graph. A two-tier system with half the data outside Logseq undermines the hypothesis. Now 100% of project artifacts are graph-visible.

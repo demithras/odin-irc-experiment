@@ -95,26 +95,38 @@ For each proc in the skeleton:
 
 You MUST create these files (do NOT defer to the orchestrator):
 
-### 1. TDD cycle log: `logs/s5-tdd-<feature>.md`
+### 1. Detail log page: `pages/Log — S5 Implementation: <Feature>.md`
+Use Logseq outline format (root bullet with properties, all content as indented bullets with `[[wiki links]]`).
 For each proc's RED→GREEN→REFACTOR cycle, log:
 ```
-- **Cycle N**: `proc_name()` #tdd/cycle
-  - **RED** — `test_name`
-    ```
-    <full `odin test` output showing FAIL>
-    ```
-  - **GREEN** — implemented `proc_name()`
-    ```
-    <full `odin test` output showing PASS>
-    ```
-  - **REFACTOR** — <description or "none">
+- **Log — S5 Implementation: <Feature>** #log/detail #stage/5
+  type:: log
+  status:: complete
+  stage:: 5
+  feature:: [[<Feature>]]
+  summary-page:: [[Stage 5 — Implementation: <Feature>]]
+  - **TDD Cycles**
+    - **Cycle N**: `proc_name()` #tdd/cycle
+      - **RED** — `test_name`
+        ```
+        <full `odin test` output showing FAIL>
+        ```
+      - **GREEN** — implemented `proc_name()`
+        ```
+        <full `odin test` output showing PASS>
+        ```
+      - **REFACTOR** — <description or "none">
+  - **String Lifetime Audit**
+    - **Part A**: reviewed [list procs] — [result]
+    - **Part B**: reviewed existing procs [list] — [result]
 ```
 Include verbatim test runner output — do NOT summarize.
+Do NOT place files in `logs/` — ALL pages go in `pages/`.
 
 ### 2. Logseq page: `pages/Stage 5 — Implementation: <Feature>.md`
 - Status, agent, hypothesis, input/output properties
 - Summary of cycles, procs implemented, tests passing
-- Links to `logs/s5-tdd-<feature>.md` for full cycle details
+- Links to `[[Log — S5 Implementation: <Feature>]]` for full cycle details
 - Build verification result
 - Follow the Logseq outliner format used in existing `pages/Stage *.md` files
 

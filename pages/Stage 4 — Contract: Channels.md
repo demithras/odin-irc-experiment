@@ -6,7 +6,7 @@ status:: complete
 date:: 2026-02-06
 agent:: Stage 4 Contract Agent
 bead:: (to be linked by orchestrator)
-log:: [[../logs/s4-contract-channels.md]]
+log:: [[Log — S4 Contract: Channels]]
 contract-file:: [[../docs/contract.md]]
 lines-added:: 345
 ---
@@ -69,5 +69,5 @@ Created binding protocol contract for the Channels feature. Analyzed Python test
 
 - **Feature**: [[Channels]]
 - **Contract File**: [[../docs/contract.md]]
-- **Detail Log**: [[../logs/s4-contract-channels.md]]
+- **Detail Log**: [[Log — S4 Contract: Channels]]
 - **Pipeline Overview**: [[Pipeline Overview]]

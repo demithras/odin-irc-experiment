@@ -152,7 +152,7 @@ This regression appeared after the TCP parsing fix or was previously masked. The
 
 ## Links
 
-- Detail log: [[../logs/s6-integration-channels.md]]
+- Detail log: [[Log — S6 Integration: Channels]]
 - S6 Agent Protocol: [[../.claude/agents/stage-6-integration.md]]
 - Bead: `irc-oh4` (S6 Integration Channels)
 - Previous: [[Stage 5 — Implementation: Channels]]

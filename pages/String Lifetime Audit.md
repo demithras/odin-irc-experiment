@@ -47,4 +47,4 @@
     - Update [[Pipeline Overview]] to note audit completion
     - Proceed with [[irc-b9h]] (Keepalive) or address P1 beads first
     - Consider adding string lifetime checklist to [[Stage 5 — Implementation]] agent protocol
-  - **Detail Log**: [[logs/string-lifetime-audit]]
+  - **Detail Log**: [[Log — String Lifetime Audit]]

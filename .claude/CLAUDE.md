@@ -36,11 +36,18 @@ S6 **never** applies Odin fixes directly. All Odin bugs go back to S5 for strict
 
 ## Traceability Requirements
 
-Every agent MUST create persistent files:
-- Detail log: `logs/s<N>-<stage>-<feature>.md` (verbatim output, cycle-by-cycle)
-- Logseq page: `pages/Stage <N> — <Stage>: <Feature>.md` (summary, links, properties)
+Every agent MUST create TWO persistent files in `pages/` (Logseq format):
+- **Detail log page**: `pages/Log — S<N> <Stage>: <Feature>.md` (verbatim output, cycle-by-cycle, in Logseq outline format)
+- **Summary page**: `pages/Stage <N> — <Stage>: <Feature>.md` (summary, links, properties)
+
+Both files MUST use Logseq outline format:
+- Root bullet with title, tags, and properties
+- All content as indented bullets (2-space indent per level)
+- `[[wiki links]]` for cross-references
+- Relevant tags (#tdd/cycle, #arch/decision, #contract/clause, #integration/scenario)
 
 Do NOT return logs as ephemeral text — create files directly.
+Do NOT place files in `logs/` — ALL pages go in `pages/`.
 
 ## Git Workflow
 

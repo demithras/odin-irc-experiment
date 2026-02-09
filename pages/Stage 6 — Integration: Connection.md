@@ -40,7 +40,7 @@
     - **Unit**: 9/9 passed (`.venv/bin/python -m pytest tests/unit/ -v`)
     - **Odin**: 12/12 passed (`odin test src/`)
   - ## Links
-    - Detail log: [[logs/s6-integration-connection]]
+    - Detail log: [[Log — S6 Integration: Connection]]
     - Contract: [[docs/contract]]
     - Prior stage: [[Stage 5 — Implementation: Connection]]
     - Next stage: [[Stage 7 — Retrospective: Connection]]

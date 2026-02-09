@@ -4,7 +4,7 @@
   feature:: [[Messaging]]
   hypothesis:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
   input:: [[Stage 2 — Keyword TDD: Messaging]], [[Stage 3 — Architecture: Messaging]], [[Stage 4 — Contract: Messaging]], [[Stage 5 — Implementation: Messaging]], [[Stage 6 — Integration: Messaging]], [[Stage 7 — Retro: Channels]], [[Human Decisions]], [[Pipeline Overview]]
-  output:: [[logs/s7-retro-messaging.md]], updated agent files (2), [[Pipeline Overview]] (hypothesis evidence + Messaging status)
+  output:: [[Log — S7 Retro: Messaging]], updated agent files (2), [[Pipeline Overview]] (hypothesis evidence + Messaging status)
   bead:: [[irc-5z4]]
   - **Summary**
     - Third full feature iteration (S2→S6), first to validate ALL Channels retro improvements
@@ -117,4 +117,4 @@
   - **Next Action**
     - Orchestrator decision: run codebase string audit first OR proceed with Keepalive and fix reactively
   - **Detail Log**
-    - Full analysis: [[logs/s7-retro-messaging.md]]
+    - Full analysis: [[Log — S7 Retro: Messaging]]

@@ -5,7 +5,7 @@
 - **hypothesis**:: [[H1 — Idiomatic Odin]]
 - **input**:: [[features/messaging.feature]], existing Odin codebase
 - **output**:: Skeleton procs in [[src/handlers.odin]], [[src/server.odin]], [[src/replies.odin]]
-- **decision-log**:: [[logs/s3-arch-messaging.md]]
+- **decision-log**:: [[Log — S3 Architecture: Messaging]]
 - **verification**::
 	- `odin check src/` → ✅ No compilation errors
 	- `odin test src/` → ✅ 37 tests pass (no regressions)
@@ -40,7 +40,7 @@ Designed Odin skeleton code for PRIVMSG functionality. This enables both channel
 
 ### Design Decisions
 
-See [[logs/s3-arch-messaging.md]] for full architectural decision records:
+See [[Log — S3 Architecture: Messaging]] for full architectural decision records:
 
 1. **Handler placement** — Added to `handlers.odin` (all handlers centralized)
 2. **Target discrimination** — Check first char: '#' = channel, else = user

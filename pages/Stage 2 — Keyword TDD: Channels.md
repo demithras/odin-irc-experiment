@@ -13,7 +13,7 @@ stage: 2
 - **Feature**: [[Channels]]
 - **Input**: `features/channels.feature` (7 scenarios)
 - **Output**: 12 TDD cycles, 7 passing BDD scenarios
-- **Artifacts**: [[logs/s2-tdd-channels.md]], `tests/steps/channels_steps.py`
+- **Artifacts**: [[Log — S2 Keyword TDD: Channels]], `tests/steps/channels_steps.py`
 
 ## TDD Cycles
 
@@ -138,7 +138,7 @@ def get_client_channels(client_name: str) -> List[str]
 
 ## Links
 
-- **Log**: [[logs/s2-tdd-channels.md]]
+- **Log**: [[Log — S2 Keyword TDD: Channels]]
 - **Feature file**: `features/channels.feature`
 - **Step definitions**: `tests/steps/channels_steps.py`
 - **Previous stage**: [[Stage 1 — Planning: Channels]]

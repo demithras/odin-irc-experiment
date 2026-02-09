@@ -122,7 +122,7 @@ git status            # Should be clean
 
 ## Agent Launch — MANDATORY `bypassPermissions`
 
-ALL stage agents (S2–S7) MUST be launched with `mode: "bypassPermissions"`. Agents write to `logs/`, `pages/`, `src/`, `tests/`, `docs/` — all safe, known directories. Without bypass, file writes trigger interactive permission prompts that break autonomous pipeline flow.
+ALL stage agents (S2–S7) MUST be launched with `mode: "bypassPermissions"`. Agents write to `pages/`, `src/`, `tests/`, `docs/` — all safe, known directories. Without bypass, file writes trigger interactive permission prompts that break autonomous pipeline flow.
 
 ```python
 Task(
@@ -159,7 +159,7 @@ Example:
 ```python
 Task(
     model="sonnet",
-    prompt="Analyze S6 failure in logs/s6-integration-<feature>.md. Determine root cause. Propose fix location."
+    prompt="Analyze S6 failure in pages/Log — S6 Integration: <Feature>.md. Determine root cause. Propose fix location."
 )
 ```
 
@@ -170,7 +170,7 @@ The agent returns a summary. You decide what to do with it.
 ## Verification Checklist
 
 Before closing any bead, verify:
-1. Agent log file exists (linked from journal as `[[log reference]]`)
+1. Agent detail log page exists in `pages/` (linked from journal as `[[Log — S<N> <Stage>: <Feature>]]`)
 2. Agent Logseq page exists (linked from journal as `[[Stage N — Type: Feature]]`)
 3. Journal entry covers the full delegation→verification cycle
 4. Git commit created for this stage's work

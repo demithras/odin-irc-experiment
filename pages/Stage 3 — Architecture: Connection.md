@@ -3,11 +3,11 @@
   agent:: sonnet (Opus 4.6 direct call)
   hypothesis:: [[H1 — Idiomatic Odin]], [[H3 — Logseq Traceability]]
   input:: `features/connection.feature`, `tests/steps/connection_steps.py`, `tests/unit/test_irc_client.py`, `tests/irc_client.py`
-  output:: `src/*.odin` (7 files), `logs/s3-arch-connection.md`
+  output:: `src/*.odin` (7 files), [[Log — S3 Architecture: Connection]]
   bead:: `irc-drl`
   - **Summary**
     - Created Odin skeleton with 7 source files
-    - 10 architectural decisions documented in [[logs/s3-arch-connection.md]]
+    - 10 architectural decisions documented in [[Log — S3 Architecture: Connection]]
     - All proc bodies are stubs (panic "TODO") — implementation deferred to Stage 5
     - Compilation verified with `odin check src/` — passes
   - **Source Files Created** #odin/structure
@@ -34,14 +34,14 @@
     - Dual send methods → client_send (raw) + client_send_reply (formatted)
     - Two-level mutex → server-level (clients/nicknames) + client-level (fields)
   - **Design Rationale** #arch/decisions
-    - All decisions traced to test requirements via [[logs/s3-arch-connection.md]]
+    - All decisions traced to test requirements via [[Log — S3 Architecture: Connection]]
     - Each decision includes: context, options, choice, Odin reference, test reference
     - 10 decisions cover: concurrency, state machine, parsing, nickname registry, validation, replies, dispatch, send abstraction, timestamps, mutex granularity
   - **Compilation Status**
     - ✅ `odin check src/` passes with no errors
     - All procs are stubs — body implementation is Stage 5 work
   - **Traceability** #hypothesis/h3
-    - ✅ Decision log created: [[logs/s3-arch-connection.md]]
+    - ✅ Decision log created: [[Log — S3 Architecture: Connection]]
     - ✅ Each decision links to Odin code reference (file::struct/proc)
     - ✅ Each decision links to test requirement (feature or test file)
     - ✅ Stage page created with Logseq outliner format

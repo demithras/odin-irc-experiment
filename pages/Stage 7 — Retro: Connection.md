@@ -3,7 +3,7 @@
   agent:: opus
   hypothesis:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
   input:: [[Stage 3 — Architecture: Connection]], [[Stage 4 — Contract: Connection]], [[Stage 5 — Implementation: Connection]], [[Stage 6 — Integration: Connection]], [[Human Decisions]], agent definitions, [[orchestrator-protocol]]
-  output:: [[logs/s7-retro-connection]], updated agent files, [[.claude/CLAUDE.md]] (created), hypothesis evidence
+  output:: [[Log — S7 Retro: Connection]], updated agent files, [[.claude/CLAUDE.md]] (created), hypothesis evidence
   bead:: [[irc-zco]]
   - **Summary**
     - First full feature iteration (S2→S6) through BDD→TDD pipeline
@@ -59,4 +59,4 @@
   - **Next Stage**
     - [[Stage 2 — Keyword TDD: Channels]] — begin Channels feature iteration
   - **Detail Log**
-    - Full analysis: [[logs/s7-retro-connection]]
+    - Full analysis: [[Log — S7 Retro: Connection]]

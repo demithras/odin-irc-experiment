@@ -37,13 +37,33 @@ For each issue found, determine where the fix belongs:
 
 You MUST create these files (do NOT defer to the orchestrator):
 
-### 1. Retro log: `logs/s7-retro-<feature>.md`
+### 1. Detail log page: `pages/Log — S7 Retro: <Feature>.md`
+Use Logseq outline format (root bullet with properties, all content as indented bullets with `[[wiki links]]`).
 Full retro analysis with all evidence, quotes from stage logs, and detailed reasoning.
+```
+- **Log — S7 Retro: <Feature>** #log/detail #stage/7
+  type:: log
+  status:: complete
+  stage:: 7
+  feature:: [[<Feature>]]
+  summary-page:: [[Stage 7 — Retro: <Feature>]]
+  - **What Went Well**
+    - <item>
+  - **What Went Wrong**
+    - <item with root cause>
+  - **Improvements Applied**
+    - <change and rationale>
+  - **Hypothesis Evidence**
+    - **H1**: <evidence>
+    - **H2**: <evidence>
+    - **H3**: <evidence>
+```
+Do NOT place files in `logs/` — ALL pages go in `pages/`.
 
 ### 2. Logseq page: `pages/Stage 7 — Retro: <Feature>.md`
 - Status, agent, hypothesis, input/output properties
 - Summary of what went well/wrong
-- Links to `logs/s7-retro-<feature>.md` for full analysis
+- Links to `[[Log — S7 Retro: <Feature>]]` for full analysis
 - Hypothesis evidence updates
 - Follow the Logseq outliner format used in existing `pages/Stage *.md` files
 

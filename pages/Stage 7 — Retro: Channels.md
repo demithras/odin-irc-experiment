@@ -3,7 +3,7 @@
   agent:: sonnet-4.5
   hypothesis:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
   input:: [[Stage 2 — Keyword TDD: Channels]], [[Stage 3 — Architecture: Channels]], [[Stage 4 — Contract: Channels]], [[Stage 5 — Implementation: Channels]], [[Stage 6 — Integration: Channels]], [[Human Decisions]] (entries 7-12), agent definitions, [[Pipeline Overview]]
-  output:: [[logs/s7-retro-channels.md]], updated agent files (4), [[Pipeline Overview]] (hypothesis evidence + status)
+  output:: [[Log — S7 Retro: Channels]], updated agent files (4), [[Pipeline Overview]] (hypothesis evidence + status)
   bead:: [[irc-3ck]]
   - **Summary**
     - Second full feature iteration (S2→S6) through BDD→TDD pipeline
@@ -113,4 +113,4 @@
     - [[Stage 2 — Keyword TDD: Messaging]] — begin Messaging feature iteration
     - **Prerequisites**: Address P1 beads ([[irc-tn1]] sprint planning, [[irc-1p1]] context reduction) or accept overflow risk
   - **Detail Log**
-    - Full analysis: [[logs/s7-retro-channels.md]]
+    - Full analysis: [[Log — S7 Retro: Channels]]

@@ -9,7 +9,7 @@
     - 6 contract clauses analyzed — all **aligned** (0 conflicts, 0 gaps)
     - Python tests and Odin skeleton are fully compatible
     - Contract ready for [[Stage 5 — Implementation: Connection]]
-  - **Clauses** → full details in [[s4-contract-connection log]]
+  - **Clauses** → full details in [[Log — S4 Contract: Connection]]
     - **Clause 1**: NICK command — ✅ aligned
       - Tests expect: validation (empty, format, length, uniqueness), error replies (431, 432, 433)
       - Skeleton provides: `handle_nick()`, `validate_nickname()`, 3 error reply procs
@@ -30,6 +30,6 @@
       - Skeleton provides: error reply procs with client parameter
   - **Agent Crash Note**
     - Agent `a313cd9` crashed with platform error: `classifyHandoffIfNeeded is not defined`
-    - Crash happened after writing `docs/contract.md` and `logs/s4-contract-connection.md`
+    - Crash happened after writing `docs/contract.md` and `[[Log — S4 Contract: Connection]]`
     - This Logseq page was **not** created by the agent — reconstructed by orchestrator
     - **Evidence for [[H3 — Logseq Traceability]]**: persistent logs survived agent crash, ephemeral returns would not have

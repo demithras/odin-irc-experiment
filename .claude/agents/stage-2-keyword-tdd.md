@@ -73,22 +73,31 @@ For EACH server behavior needed by this feature's scenarios:
 - Run tests again to confirm still GREEN
 
 #### 4. Log the cycle — PERSISTENT FILE REQUIRED
-- Append RED→GREEN→REFACTOR to `logs/s2-tdd-<feature>.md` (create if needed)
+- Append RED→GREEN→REFACTOR to `pages/Log — S2 Keyword TDD: <Feature>.md` (create if needed)
+- Use Logseq outline format (root bullet with properties, all content as indented bullets with `[[wiki links]]`)
 - Include FULL pytest output for both RED and GREEN runs
-- Format:
+- Log file format:
 ```
-- **Cycle N**: `MockIRCServer.method_name()` #tdd/cycle
-  - **RED** — `test_name`
-    ```
-    <full pytest output showing FAIL>
-    ```
-  - **GREEN** — implemented `method_name()`
-    ```
-    <full pytest output showing PASS>
-    ```
-  - **REFACTOR** — <description or "none">
+- **Log — S2 Keyword TDD: <Feature>** #log/detail #stage/2
+  type:: log
+  status:: complete
+  stage:: 2
+  feature:: [[<Feature>]]
+  summary-page:: [[Stage 2 — Keyword TDD: <Feature>]]
+  - **Phase A — MockIRCServer + MockBackend TDD**
+    - **Cycle N**: `MockIRCServer.method_name()` #tdd/cycle
+      - **RED** — `test_name`
+        ```
+        <full pytest output showing FAIL>
+        ```
+      - **GREEN** — implemented `method_name()`
+        ```
+        <full pytest output showing PASS>
+        ```
+      - **REFACTOR** — <description or "none">
 ```
 - **DO NOT** defer logging to the orchestrator — create the file yourself
+- **DO NOT** place files in `logs/` — ALL pages go in `pages/`
 
 ### Phase B — TDD the IRCClient
 
@@ -96,7 +105,7 @@ Same red→green→refactor cycle for any new `IRCClient` methods needed by this
 
 - Test file: `tests/unit/test_irc_client.py`
 - Implementation: `tests/irc_client.py`
-- Log to same `logs/s2-tdd-<feature>.md` file (continue cycle numbering)
+- Log to same `pages/Log — S2 Keyword TDD: <Feature>.md` file (continue cycle numbering)
 
 ### Phase C — Write Thin Step Definitions
 
@@ -117,12 +126,12 @@ After Phases A and B are complete:
 - `tests/steps/conftest.py` — re-export fixtures
 - `tests/steps/common_steps.py` — shared steps across features
 
-### Phase E — Create Logseq page
+### Phase E — Create Logseq summary page
 
 - Create `pages/Stage 2 — Keyword TDD: <Feature>.md` with:
   - Status, agent, hypothesis, input/output properties
   - Summary of cycles (Phase A + Phase B), tests, files
-  - Links to `logs/s2-tdd-<feature>.md` for full cycle details
+  - Links to `[[Log — S2 Keyword TDD: <Feature>]]` for full cycle details
   - Draft protocol contract
   - Follow the Logseq outliner format used in existing `pages/Stage *.md` files
 
@@ -132,7 +141,7 @@ After Phases A and B are complete:
 - All must pass
 - Run BDD scenarios against mock backend: `.venv/bin/python -m pytest tests/steps/ -v`
 - All must pass
-- Verify `logs/s2-tdd-<feature>.md` exists and has all cycles logged
+- Verify `pages/Log — S2 Keyword TDD: <Feature>.md` exists and has all cycles logged
 - Verify `pages/Stage 2 — Keyword TDD: <Feature>.md` exists
 - Verify NO step definition function body exceeds 5 lines (excluding docstring)
 - Verify NO step definition imports or references MockIRCServer or RealBackend

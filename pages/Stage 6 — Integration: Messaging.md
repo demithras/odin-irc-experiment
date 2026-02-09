@@ -191,7 +191,7 @@ All previously failing channel PRIVMSG scenarios now pass. The string lifetime f
 
 ## Artifacts
 
-- Detail log: [[logs/s6-integration-messaging.md]]
+- Detail log: [[Log — S6 Integration: Messaging]]
 - Modified: `tests/server_backend.py` (added `RealBackend.send_privmsg()`)
 - Bug bead: `irc-qo0` (channel name string lifetime)
 

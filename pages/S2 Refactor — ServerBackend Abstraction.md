@@ -27,7 +27,7 @@ hypothesis:: [[H2 — Pipeline Trust]]
 	- **Created**:
 		- `tests/server_backend.py` — 298 lines (ServerBackend base, MockBackend, RealBackend)
 		- `tests/unit/test_server_backend.py` — 115 lines (9 unit tests, TDD'd)
-		- `logs/s2-server-backend-tdd.md` — 7 TDD cycles logged
+		- [[Log — S2 Server Backend TDD]] — 7 TDD cycles logged
 	- **Rewritten**:
 		- `tests/steps/connection_steps.py` — now uses `server_backend` fixture exclusively
 		- `tests/conftest.py` — added `--real-server` flag and `server_backend` fixture
@@ -56,5 +56,5 @@ hypothesis:: [[H2 — Pipeline Trust]]
 	- **Key lesson**: If S2 and S6 don't share step definitions, the mock layer provides no value chain guarantee
 - ## Links
 	- Previous refactor: [[S2 Refactor — MockServer Extraction]]
-	- TDD log: [[logs/s2-server-backend-tdd]]
+	- TDD log: [[Log — S2 Server Backend TDD]]
 	- Decision log: [[Human Decisions]] (Entry 8)

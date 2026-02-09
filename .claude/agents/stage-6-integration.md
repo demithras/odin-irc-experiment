@@ -35,26 +35,34 @@ If `RealBackend` is missing methods for this feature, S6 adds them to `tests/ser
 
 You MUST create these files (do NOT defer to the orchestrator):
 
-### 1. Integration log: `logs/s6-integration-<feature>.md`
+### 1. Detail log page: `pages/Log — S6 Integration: <Feature>.md`
+Use Logseq outline format (root bullet with properties, all content as indented bullets with `[[wiki links]]`).
 Log each BDD scenario run:
 ```
-- **Scenario N**: `<scenario name>` #integration/scenario
-  - **Status**: PASS | FAIL
-  - **Full pytest output**:
-    ```
-    <verbatim pytest output for this scenario>
-    ```
-  - **Failure analysis** (if FAIL):
-    - Root cause: <description>
-    - Fix location: Odin code | Python test | contract mismatch
-    - Proposed fix: <description>
+- **Log — S6 Integration: <Feature>** #log/detail #stage/6
+  type:: log
+  status:: complete
+  stage:: 6
+  feature:: [[<Feature>]]
+  summary-page:: [[Stage 6 — Integration: <Feature>]]
+  - **Scenario N**: `<scenario name>` #integration/scenario
+    - **Status**: PASS | FAIL
+    - **Full pytest output**:
+      ```
+      <verbatim pytest output for this scenario>
+      ```
+    - **Failure analysis** (if FAIL):
+      - Root cause: <description>
+      - Fix location: Odin code | Python test | contract mismatch
+      - Proposed fix: <description>
 ```
 Include the full `pytest -v` output at the end.
+Do NOT place files in `logs/` — ALL pages go in `pages/`.
 
 ### 2. Logseq page: `pages/Stage 6 — Integration: <Feature>.md`
 - Status, agent, hypothesis, input/output properties
 - Scenario pass/fail summary table
-- Links to `logs/s6-integration-<feature>.md` for full output
+- Links to `[[Log — S6 Integration: <Feature>]]` for full output
 - Follow the Logseq outliner format used in existing `pages/Stage *.md` files
 
 ### 3. Verify artifacts exist before completing

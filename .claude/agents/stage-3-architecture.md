@@ -54,21 +54,29 @@ Stage 4 (Contract) agent should verify proc bodies contain only TODO comments, n
 
 You MUST create these files (do NOT defer to the orchestrator):
 
-### 1. Decision log: `logs/s3-arch-<feature>.md`
+### 1. Detail log page: `pages/Log — S3 Architecture: <Feature>.md`
+Use Logseq outline format (root bullet with properties, all content as indented bullets with `[[wiki links]]`).
 For each architectural decision, log:
 ```
-- **Decision N**: <title> #arch/decision
-  - **Context**: Why was this decision needed?
-  - **Options considered**: What alternatives existed?
-  - **Chosen**: What was picked and why?
-  - **Odin reference**: `src/<file>.odin::<struct or proc>`
-  - **Test reference**: What test expectation drove this?
+- **Log — S3 Architecture: <Feature>** #log/detail #stage/3
+  type:: log
+  status:: complete
+  stage:: 3
+  feature:: [[<Feature>]]
+  summary-page:: [[Stage 3 — Architecture: <Feature>]]
+  - **Decision N**: <title> #arch/decision
+    - **Context**: Why was this decision needed?
+    - **Options considered**: What alternatives existed?
+    - **Chosen**: What was picked and why?
+    - **Odin reference**: `src/<file>.odin::<struct or proc>`
+    - **Test reference**: What test expectation drove this?
 ```
+Do NOT place files in `logs/` — ALL pages go in `pages/`.
 
 ### 2. Logseq page: `pages/Stage 3 — Architecture: <Feature>.md`
 - Status, agent, hypothesis, input/output properties
 - Summary of structs and procs created
-- Links to `logs/s3-arch-<feature>.md` for decision details
+- Links to `[[Log — S3 Architecture: <Feature>]]` for decision details
 - Compilation verification result
 - Follow the Logseq outliner format used in existing `pages/Stage *.md` files
 

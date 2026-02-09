@@ -10,7 +10,7 @@
     - Server binary builds successfully (495KB)
     - Zero memory leaks after Cycle 7 refactor
     - Strict RED→GREEN→REFACTOR protocol followed
-  - **TDD Cycles** → full details in [[s5-tdd-connection log]]
+  - **TDD Cycles** → full details in [[Log — S5 Implementation: Connection]]
     - **Cycle 1**: `validate_nickname()` — nickname validation rules
     - **Cycle 2**: `validate_user_params()` — USER parameter count check
     - **Cycle 3**: `message_parse()` — IRC protocol message parser

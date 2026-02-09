@@ -22,7 +22,7 @@
       - All step bodies ≤ 5 lines
       - Zero `if/elif/else`, zero `MagicMock`, zero state flags
     - Updated `tests/conftest.py` — `mock_server` fixture returns `MockIRCServer()`
-  - **TDD Cycles**: 12 total (logged in [[logs/s2-tdd-connection-refactor]])
+  - **TDD Cycles**: 12 total (logged in [[Log — S2 Keyword TDD: Connection Refactor]])
     - Cycles 1-11: `MockIRCServer` methods
     - Cycle 12: `IRCClient.feed_responses()`
     - All strict RED → GREEN → REFACTOR
@@ -42,7 +42,7 @@
     - Anti-pattern documented with before/after examples
   - **Evidence**
     - **[[H2 — Pipeline Trust]]**: POSITIVE — first full iteration revealed architectural flaw; retro analysis improved protocol before second iteration. Agentic TDD produced clean separation when protocol demanded it.
-    - **[[H3 — Logseq Traceability]]**: POSITIVE — decision chain traceable: [[Human Decisions]] Entry 7 → [[S2 Refactor — MockServer Extraction]] → [[logs/s2-tdd-connection-refactor]]
+    - **[[H3 — Logseq Traceability]]**: POSITIVE — decision chain traceable: [[Human Decisions]] Entry 7 → [[S2 Refactor — MockServer Extraction]] → [[Log — S2 Keyword TDD: Connection Refactor]]
   - **Lessons**
     - "Need to test glue code" is a smell for "too much logic in glue code"
     - Extract → test is better than meta-test → test-the-test

@@ -62,7 +62,7 @@
 			- Checks channel name starts with `#`
 			- Used by both JOIN and PART handlers
 - ## Design Decisions
-	- All architectural decisions documented in: [[logs/s3-arch-channels.md]]
+	- All architectural decisions documented in: [[Log — S3 Architecture: Channels]]
 	- Key decisions:
 		- **D1**: Dedicated `channel.odin` file for organization
 		- **D2**: `map[^Client]bool` for O(1) membership checks
@@ -96,7 +96,7 @@
 		- `test_validate_channel_name`
 	- **Next stage**: S4 Contract will verify protocol agreement with Python tests
 - ## Related Artifacts
-	- **Decision log**: [[logs/s3-arch-channels.md]]
+	- **Decision log**: [[Log — S3 Architecture: Channels]]
 	- **Feature spec**: [[features/channels.feature]]
 	- **Previous stage**: [[Stage 2 — Keyword TDD: Channels]]
 	- **Next stage**: [[Stage 4 — Contract: Channels]]

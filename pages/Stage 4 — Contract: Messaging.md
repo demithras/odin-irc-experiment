@@ -128,7 +128,7 @@
 ## Output
 
 ### Detail Log
-- [[logs/s4-contract-messaging.md]] — Clause-by-clause analysis
+- [[Log — S4 Contract: Messaging]] — Clause-by-clause analysis
   - 7 clauses checked
   - 0 misalignments
   - 1 RealBackend gap (send_privmsg)
@@ -189,7 +189,7 @@
   - Backend abstraction (server_backend.py)
   - Odin handlers (handlers.odin)
   - Odin replies (replies.odin)
-  - Detail log (logs/s4-contract-messaging.md)
+  - Detail log (Log — S4 Contract: Messaging)
   - Contract document (docs/contract.md)
 - **Evidence**: Positive — full traceability from Gherkin → Python → Odin → logs
 

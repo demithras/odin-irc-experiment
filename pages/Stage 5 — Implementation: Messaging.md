@@ -3,7 +3,7 @@ agent:: S5 Implementation TDD (Odin)
 feature:: Messaging (PRIVMSG)
 hypothesis:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]]
 input:: [[Stage 3 — Architecture: Messaging]], [[docs/contract.md]], [[features/messaging.feature]]
-output:: [[src/handlers.odin]], [[src/server.odin]], [[src/replies.odin]], [[logs/s5-tdd-messaging.md]]
+output:: [[src/handlers.odin]], [[src/server.odin]], [[src/replies.odin]], [[Log — S5 Implementation: Messaging]]
 tests-before:: 37
 tests-after:: 50
 tests-added:: 13
@@ -73,7 +73,7 @@ python-tests:: ✅ 83 pass
 	- ## Next Stage
 		- [[Stage 6 — Integration: Messaging]] — run BDD scenarios against real Odin server
 	- ## References
-		- Full TDD log: [[logs/s5-tdd-messaging.md]]
+		- Full TDD log: [[Log — S5 Implementation: Messaging]]
 		- S3 architecture: [[Stage 3 — Architecture: Messaging]]
 		- Feature spec: [[features/messaging.feature]]
 		- Contract: [[docs/contract.md]]

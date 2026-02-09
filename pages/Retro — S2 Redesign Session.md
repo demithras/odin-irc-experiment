@@ -46,5 +46,5 @@ feature:: Connection (infrastructure)
 	- Python `socket.makefile()` + non-blocking = broken → use raw `socket.recv()`
 - ## Links
 	- Decision log: [[Human Decisions]] (Entries 7-8)
-	- TDD logs: [[logs/s2-tdd-connection-refactor]], [[logs/s2-server-backend-tdd]]
+	- TDD logs: [[Log — S2 Keyword TDD: Connection Refactor]], [[Log — S2 Server Backend TDD]]
 	- Journal: [[SES-20260206-02]] in `journals/2026_02_06.md`

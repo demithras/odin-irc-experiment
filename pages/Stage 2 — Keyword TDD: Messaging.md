@@ -6,7 +6,7 @@
   - [[tests/steps/messaging_steps.py]]
   - [[tests/mock_irc_server.py]] (extended)
   - [[tests/server_backend.py]] (extended)
-  - [[logs/s2-tdd-messaging.md]]
+  - [[Log — S2 Keyword TDD: Messaging]]
 - **Feature**: PRIVMSG for channel messages, direct messages, and error cases
 - **Evidence**: 8 TDD cycles, 54 unit tests, 22 BDD scenarios (8 messaging + 14 from prior features)
 -
@@ -41,7 +41,7 @@
   - **Modified**: `tests/server_backend.py` (added `MockBackend.send_privmsg()`, added abstract method to `ServerBackend`)
   - **Modified**: `tests/unit/test_mock_irc_server.py` (added 7 tests)
   - **Modified**: `tests/unit/test_server_backend.py` (added 1 test)
-  - **Created**: `logs/s2-tdd-messaging.md` (cycle-by-cycle log)
+  - **Created**: `Log — S2 Keyword TDD: Messaging` (cycle-by-cycle log)
 -
 - ## Next Stage
   - [[Stage 3 — Architecture: Messaging]] — Odin skeleton for PRIVMSG handling

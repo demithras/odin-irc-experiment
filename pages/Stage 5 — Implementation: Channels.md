@@ -99,7 +99,7 @@ odin build src/ -out:irc-server
 - `src/server.odin` — 2 tests (lines 223-281)
 
 ### Documentation
-- `logs/s5-tdd-channels.md` — Full TDD cycle log with test output
+- [[Log — S5 Implementation: Channels]] — Full TDD cycle log with test output
 
 ## Evidence for Hypotheses
 
@@ -136,5 +136,5 @@ See [[docs/contract.md#ServerBackend Interface Gaps]] for required changes.
 - [[Stage 3 — Architecture: Channels]] — Architecture decisions
 - [[Stage 4 — Contract: Channels]] — Contract agreement
 - [[docs/contract.md]] — Full contract specification
-- [[logs/s5-tdd-channels.md]] — Detailed TDD log
+- [[Log — S5 Implementation: Channels]] — Detailed TDD log
 - [[Pipeline Overview]] — Overall status
