@@ -202,3 +202,28 @@ def test_mock_backend_get_client_channels():
     assert "#test" in channels
     assert "#lobby" in channels
     assert "#random" in channels
+
+
+def test_mock_backend_send_privmsg_to_channel():
+    """Test send_privmsg broadcasts to channel members."""
+    backend = MockBackend()
+    alice = backend.setup_registered_client("alice")
+    bob = backend.setup_registered_client("bob")
+    alice.messages.clear()
+    bob.messages.clear()
+
+    # Both join channel
+    backend.send_join("alice", "#test")
+    backend.send_join("bob", "#test")
+    alice.messages.clear()
+    bob.messages.clear()
+
+    # Alice sends message to channel
+    backend.send_privmsg("alice", "#test", "Hello everyone!")
+
+    # Alice should NOT receive echo
+    assert len(alice.messages) == 0
+
+    # Bob should receive the message
+    assert len(bob.messages) == 1
+    assert ":alice!alice@localhost PRIVMSG #test :Hello everyone!" in bob.messages[0]

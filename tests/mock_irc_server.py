@@ -253,4 +253,82 @@ class MockIRCServer:
             if len(parts) < 4:
                 return [":server 461 * USER :Not enough parameters\r\n"]
 
+        # Handle PRIVMSG command parameter validation
+        if command == "PRIVMSG":
+            nick = self.clients[client_name]["nick"]
+            # PRIVMSG needs at least recipient
+            if len(parts) < 2:
+                return [f":server 411 {nick} :No recipient given (PRIVMSG)\r\n"]
+            # PRIVMSG needs text (after recipient)
+            # Text starts with : and is everything after first :
+            if ":" not in raw_command or raw_command.index(":") == len(raw_command) - 1:
+                return [f":server 412 {nick} :No text to send\r\n"]
+
         return None
+
+    def process_privmsg(self, sender_name, target, message_text):
+        """Process PRIVMSG command from a client.
+
+        Args:
+            sender_name: Client identifier sending the message
+            target: Channel name or user nickname
+            message_text: Message content
+
+        Returns:
+            dict with 'sender_responses' and 'member_responses' keys
+            sender_responses: None (no echo) or list of error responses
+            member_responses: Dict of {client_name: [responses]} for recipients
+        """
+        sender_nick = self.clients[sender_name]["nick"]
+
+        # Channel message
+        if target.startswith("#"):
+            # Check if channel exists
+            if target not in self.channels:
+                return {
+                    "sender_responses": [f":server 403 {sender_nick} {target} :No such channel\r\n"],
+                    "member_responses": {}
+                }
+
+            # Check if sender is in channel
+            if sender_name not in self.channels[target]:
+                return {
+                    "sender_responses": [f":server 404 {sender_nick} {target} :Cannot send to channel\r\n"],
+                    "member_responses": {}
+                }
+
+            # Broadcast to all members except sender
+            member_responses = {}
+            message = f":{sender_nick}!{sender_nick}@localhost PRIVMSG {target} :{message_text}\r\n"
+            for member_name in self.channels[target]:
+                if member_name != sender_name:
+                    member_responses[member_name] = [message]
+
+            return {
+                "sender_responses": None,
+                "member_responses": member_responses
+            }
+
+        # Direct message to user
+        # Find client by nickname
+        target_client = None
+        for client_name, client_info in self.clients.items():
+            if client_info["nick"] == target:
+                target_client = client_name
+                break
+
+        # Check if target exists
+        if not target_client:
+            return {
+                "sender_responses": [f":server 401 {sender_nick} {target} :No such nick/channel\r\n"],
+                "member_responses": {}
+            }
+
+        # Deliver message
+        message = f":{sender_nick}!{sender_nick}@localhost PRIVMSG {target} :{message_text}\r\n"
+        member_responses = {target_client: [message]}
+
+        return {
+            "sender_responses": None,
+            "member_responses": member_responses
+        }

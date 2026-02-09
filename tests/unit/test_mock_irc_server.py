@@ -304,3 +304,111 @@ class TestMockIRCServer(unittest.TestCase):
         self.assertIn("bob", result["member_responses"])
         self.assertEqual(len(result["member_responses"]["bob"]), 1)
         self.assertIn(":alice!alice@localhost PART #test :Goodbye\r\n", result["member_responses"]["bob"])
+
+    def test_process_privmsg_channel_broadcasts_to_members(self):
+        """Test that process_privmsg() broadcasts channel messages to all members except sender."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.register_client("bob")
+        server.process_nick("alice", "alice")
+        server.process_nick("bob", "bob")
+        # Both join channel
+        server.process_join("alice", "#test")
+        server.process_join("bob", "#test")
+        # Alice sends message to channel
+        result = server.process_privmsg("alice", "#test", "Hello everyone!")
+        # Alice should NOT receive the message (no echo)
+        self.assertIsNone(result["sender_responses"])
+        # Bob should receive the message
+        self.assertIn("bob", result["member_responses"])
+        self.assertEqual(len(result["member_responses"]["bob"]), 1)
+        self.assertIn(":alice!alice@localhost PRIVMSG #test :Hello everyone!\r\n", result["member_responses"]["bob"])
+
+    def test_process_privmsg_direct_message_to_user(self):
+        """Test that process_privmsg() delivers direct messages to target user."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.register_client("bob")
+        server.process_nick("alice", "alice")
+        server.process_nick("bob", "bob")
+        # Alice sends DM to bob
+        result = server.process_privmsg("alice", "bob", "Hi Bob, private message")
+        # Alice should NOT receive echo
+        self.assertIsNone(result["sender_responses"])
+        # Bob should receive the message
+        self.assertIn("bob", result["member_responses"])
+        self.assertEqual(len(result["member_responses"]["bob"]), 1)
+        self.assertIn(":alice!alice@localhost PRIVMSG bob :Hi Bob, private message\r\n", result["member_responses"]["bob"])
+
+    def test_process_privmsg_nonexistent_user_returns_error(self):
+        """Test that process_privmsg() returns ERR_NOSUCHNICK for non-existent user."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.process_nick("alice", "alice")
+        # Alice tries to send to non-existent user
+        result = server.process_privmsg("alice", "nonexistent", "Hello?")
+        # Alice should receive error
+        self.assertIsNotNone(result["sender_responses"])
+        self.assertEqual(len(result["sender_responses"]), 1)
+        self.assertIn("401", result["sender_responses"][0])  # ERR_NOSUCHNICK
+        self.assertIn("nonexistent", result["sender_responses"][0])
+        # No one else receives anything
+        self.assertEqual(result["member_responses"], {})
+
+    def test_process_privmsg_nonexistent_channel_returns_error(self):
+        """Test that process_privmsg() returns ERR_NOSUCHCHANNEL for non-existent channel."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.process_nick("alice", "alice")
+        # Alice tries to send to non-existent channel
+        result = server.process_privmsg("alice", "#nonexistent", "Hello?")
+        # Alice should receive error
+        self.assertIsNotNone(result["sender_responses"])
+        self.assertEqual(len(result["sender_responses"]), 1)
+        self.assertIn("403", result["sender_responses"][0])  # ERR_NOSUCHCHANNEL
+        self.assertIn("#nonexistent", result["sender_responses"][0])
+        # No one else receives anything
+        self.assertEqual(result["member_responses"], {})
+
+    def test_process_privmsg_not_in_channel_returns_error(self):
+        """Test that process_privmsg() returns ERR_CANNOTSENDTOCHAN if sender not in channel."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.register_client("bob")
+        server.process_nick("alice", "alice")
+        server.process_nick("bob", "bob")
+        # Bob joins channel, alice does not
+        server.process_join("bob", "#private")
+        # Alice tries to send to channel she's not in
+        result = server.process_privmsg("alice", "#private", "Let me in!")
+        # Alice should receive error
+        self.assertIsNotNone(result["sender_responses"])
+        self.assertEqual(len(result["sender_responses"]), 1)
+        self.assertIn("404", result["sender_responses"][0])  # ERR_CANNOTSENDTOCHAN
+        self.assertIn("#private", result["sender_responses"][0])
+        # No one else receives anything
+        self.assertEqual(result["member_responses"], {})
+
+    def test_process_raw_privmsg_no_recipient_returns_error(self):
+        """Test that process_raw() returns ERR_NORECIPIENT for PRIVMSG without recipient."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.process_nick("alice", "alice")
+        # Send PRIVMSG with no parameters
+        responses = server.process_raw("alice", "PRIVMSG")
+        self.assertIsNotNone(responses)
+        self.assertEqual(len(responses), 1)
+        self.assertIn("411", responses[0])  # ERR_NORECIPIENT
+        self.assertIn("No recipient given", responses[0])
+
+    def test_process_raw_privmsg_no_text_returns_error(self):
+        """Test that process_raw() returns ERR_NOTEXTTOSEND for PRIVMSG without text."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.process_nick("alice", "alice")
+        # Send PRIVMSG with recipient but no text
+        responses = server.process_raw("alice", "PRIVMSG bob")
+        self.assertIsNotNone(responses)
+        self.assertEqual(len(responses), 1)
+        self.assertIn("412", responses[0])  # ERR_NOTEXTTOSEND
+        self.assertIn("No text to send", responses[0])

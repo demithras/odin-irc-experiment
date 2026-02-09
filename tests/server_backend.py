@@ -103,6 +103,19 @@ class ServerBackend:
         """
         raise NotImplementedError
 
+    def send_privmsg(self, sender_name, target, message_text):
+        """Send PRIVMSG command for a client.
+
+        Args:
+            sender_name: Client identifier sending the message
+            target: Channel name or user nickname
+            message_text: Message content
+
+        Returns:
+            List of response strings (empty if successful, error if failed)
+        """
+        raise NotImplementedError
+
 
 class MockBackend(ServerBackend):
     """Uses MockIRCServer — fast, no network."""
@@ -257,6 +270,32 @@ class MockBackend(ServerBackend):
             if client_name in members:
                 channels.append(channel_name)
         return channels
+
+    def send_privmsg(self, sender_name, target, message_text):
+        """Send PRIVMSG command for a client.
+
+        Args:
+            sender_name: Client identifier sending the message
+            target: Channel name or user nickname
+            message_text: Message content
+
+        Returns:
+            List of response strings (empty if successful, error if failed)
+        """
+        result = self.mock_server.process_privmsg(sender_name, target, message_text)
+
+        # Feed sender's error responses if any
+        if result["sender_responses"]:
+            sender_client = self.clients[sender_name]
+            sender_client.feed_responses(result["sender_responses"])
+
+        # Feed member responses to recipients
+        for member_name, responses in result["member_responses"].items():
+            if member_name in self.clients:
+                self.clients[member_name].feed_responses(responses)
+
+        # Return error responses if any (empty list if successful)
+        return result["sender_responses"] if result["sender_responses"] else []
 
 
 class RealBackend(ServerBackend):
