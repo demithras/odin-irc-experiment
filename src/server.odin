@@ -30,7 +30,7 @@ Client_Thread_Data :: struct {
 // server_create creates a new IRC server instance
 server_create :: proc(host: string, port: int) -> ^Server {
 	server := new(Server)
-	server.host = host
+	server.host = strings.clone(host)
 	server.port = port
 	server.clients = make(map[net.TCP_Socket]^Client)
 	server.nicknames = make(map[string]^Client)
@@ -62,6 +62,7 @@ server_destroy :: proc(server: ^Server) {
 	}
 	delete(server.channels)
 
+	delete(server.host)
 	free(server)
 }
 
@@ -513,4 +514,23 @@ test_buffer_extract_messages_only_partial :: proc(t: ^testing.T) {
 
 	testing.expect(t, len(messages) == 0, "Should extract 0 complete messages")
 	testing.expect(t, remainder == "NICK alice", "Entire buffer should be remainder")
+}
+
+@(test)
+test_server_host_string_lifetime :: proc(t: ^testing.T) {
+	// Test: server.host should persist after source buffer is overwritten
+	buffer: [32]byte
+	copy(buffer[:], "0.0.0.0")
+	host_str := string(buffer[:7])
+
+	server := server_create(host_str, 6667)
+	defer server_destroy(server)
+
+	// Overwrite buffer (simulating source string being reused/freed)
+	for i := 0; i < 32; i += 1 {
+		buffer[i] = 'x'
+	}
+
+	// server.host should still be "0.0.0.0" (not corrupted)
+	testing.expect(t, server.host == "0.0.0.0", "Server host should survive buffer overwrite")
 }

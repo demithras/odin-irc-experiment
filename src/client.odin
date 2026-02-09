@@ -30,7 +30,7 @@ Client :: struct {
 client_create :: proc(socket: net.TCP_Socket, hostname: string) -> ^Client {
 	client := new(Client)
 	client.socket = socket
-	client.hostname = hostname
+	client.hostname = strings.clone(hostname)
 	client.registration = .Unregistered
 	client.channels = make(map[string]bool)
 	return client
@@ -41,6 +41,11 @@ client_destroy :: proc(client: ^Client) {
 	delete(client.nickname)
 	delete(client.username)
 	delete(client.realname)
+	delete(client.hostname)
+	// Free all channel name keys before deleting map
+	for key in client.channels {
+		delete(key)
+	}
 	delete(client.channels)
 	free(client)
 }
@@ -185,13 +190,19 @@ client_send_reply :: proc(client: ^Client, code: int, params: []string, trailing
 
 // client_join_channel adds the client to a channel
 client_join_channel :: proc(client: ^Client, channel: string) {
-	// Stub - not part of Connection feature
-	client.channels[channel] = true
+	// Clone channel name for use as map key (it may be freed after this call)
+	client.channels[strings.clone(channel)] = true
 }
 
 // client_leave_channel removes the client from a channel
 client_leave_channel :: proc(client: ^Client, channel: string) {
-	// Stub - not part of Connection feature
+	// Free the cloned channel name key before removing from map
+	for key, value in client.channels {
+		if key == channel {
+			delete(key)
+			break
+		}
+	}
 	delete_key(&client.channels, channel)
 }
 
@@ -239,4 +250,51 @@ test_client_userinfo_survives_message_destroy :: proc(t: ^testing.T) {
 	// Cleanup cloned strings
 	delete(client.username)
 	delete(client.realname)
+}
+
+@(test)
+test_client_hostname_survives_buffer_overwrite :: proc(t: ^testing.T) {
+	// Test: client.hostname should persist after source buffer is overwritten
+	buffer: [32]byte
+	copy(buffer[:], "testhost")
+	hostname_str := string(buffer[:8])
+
+	// Create client with hostname from local buffer
+	socket: net.TCP_Socket  // Not initialized, but that's OK for this test
+	client := client_create(socket, hostname_str)
+	defer client_destroy(client)
+
+	// Overwrite buffer (simulating source string being reused/freed)
+	for i := 0; i < 32; i += 1 {
+		buffer[i] = 'x'
+	}
+
+	// Hostname should still be "testhost" (not corrupted)
+	testing.expect(t, client.hostname == "testhost", "Hostname should survive buffer overwrite")
+}
+
+@(test)
+test_client_channels_map_keys_survive_message_destroy :: proc(t: ^testing.T) {
+	// Test: client.channels map keys should persist after message is destroyed
+	socket: net.TCP_Socket
+	client := client_create(socket, "localhost")
+	defer client_destroy(client)
+
+	// Parse JOIN message and join channel
+	msg, ok := message_parse("JOIN #test\r\n")
+	testing.expect(t, ok, "Parse should succeed")
+	channel_name := msg.params[0]
+
+	client_join_channel(client, channel_name)
+
+	// Destroy message - this frees the params memory
+	message_destroy(&msg)
+
+	// Channel name in map should still be valid (if not cloned, reads freed memory)
+	testing.expect(t, "#test" in client.channels, "Channel should be in client.channels after message destroyed")
+
+	// Verify the key string itself is still valid
+	for key in client.channels {
+		testing.expect(t, key == "#test", "Channel key should still be '#test' after message destroyed")
+	}
 }

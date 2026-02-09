@@ -597,7 +597,13 @@ test_handle_join_valid :: proc(t: ^testing.T) {
 	client.username = "alice"
 	client.registration = .Registered
 	client.channels = make(map[string]bool)
-	defer delete(client.channels)
+	defer {
+		// Free all cloned channel keys
+		for key in client.channels {
+			delete(key)
+		}
+		delete(client.channels)
+	}
 
 	msg, _ := message_parse("JOIN #test\r\n")
 	defer delete(msg.params)
@@ -665,14 +671,24 @@ test_handle_join_second_user :: proc(t: ^testing.T) {
 	client1.username = "alice"
 	client1.registration = .Registered
 	client1.channels = make(map[string]bool)
-	defer delete(client1.channels)
+	defer {
+		for key in client1.channels {
+			delete(key)
+		}
+		delete(client1.channels)
+	}
 
 	client2: Client
 	client2.nickname = "bob"
 	client2.username = "bob"
 	client2.registration = .Registered
 	client2.channels = make(map[string]bool)
-	defer delete(client2.channels)
+	defer {
+		for key in client2.channels {
+			delete(key)
+		}
+		delete(client2.channels)
+	}
 
 	// First user joins
 	msg1, _ := message_parse("JOIN #test\r\n")
@@ -786,14 +802,24 @@ test_handle_part_not_in_channel :: proc(t: ^testing.T) {
 	client1.username = "alice"
 	client1.registration = .Registered
 	client1.channels = make(map[string]bool)
-	defer delete(client1.channels)
+	defer {
+		for key in client1.channels {
+			delete(key)
+		}
+		delete(client1.channels)
+	}
 
 	client2: Client
 	client2.nickname = "bob"
 	client2.username = "bob"
 	client2.registration = .Registered
 	client2.channels = make(map[string]bool)
-	defer delete(client2.channels)
+	defer {
+		for key in client2.channels {
+			delete(key)
+		}
+		delete(client2.channels)
+	}
 
 	// Alice joins channel
 	msg_join, _ := message_parse("JOIN #test\r\n")
