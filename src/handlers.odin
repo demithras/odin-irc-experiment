@@ -153,7 +153,27 @@ handle_ping :: proc(server: ^Server, client: ^Client, message: ^Message) {
 
 // handle_privmsg processes the PRIVMSG command
 handle_privmsg :: proc(server: ^Server, client: ^Client, message: ^Message) {
-	// Stub - not part of Connection feature
+	// TODO: Validate message has recipient (param[0])
+	// TODO: Validate message has text (param[1] or trailing)
+	// TODO: Extract target from params[0]
+	// TODO: Extract message text from params (handle both trailing and non-trailing)
+
+	// TODO: Determine if target is channel (starts with #) or user
+	// TODO: Channel path:
+	//   - Look up channel in server.channels
+	//   - If not exists → send_err_nosuchchannel
+	//   - If exists, check client membership in channel.members
+	//   - If not member → send_err_cannotsendtochan
+	//   - If member → format PRIVMSG with sender prefix, broadcast to channel (exclude sender)
+
+	// TODO: User path:
+	//   - Look up target client by nickname (server_find_client_by_nickname)
+	//   - If not found → send_err_nosuchnick
+	//   - If found → format PRIVMSG with sender prefix, send to target client
+
+	// TODO: Error cases:
+	//   - No recipient (len(params) == 0) → send_err_norecipient
+	//   - No text (len(params) < 2 && len(trailing) == 0) → send_err_notexttosend
 }
 
 // handle_join processes the JOIN command

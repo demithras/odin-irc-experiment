@@ -201,6 +201,15 @@ server_register_nickname :: proc(server: ^Server, client: ^Client, nickname: str
 	return true
 }
 
+// server_find_client_by_nickname looks up a client by their nickname
+// Returns (client, true) if found, (nil, false) if not found
+server_find_client_by_nickname :: proc(server: ^Server, nickname: string) -> (^Client, bool) {
+	// TODO: Lock clients_mutex
+	// TODO: Look up nickname in server.nicknames map
+	// TODO: Return (client, true) if found, (nil, false) if not found
+	return nil, false
+}
+
 @(test)
 test_server_register_nickname :: proc(t: ^testing.T) {
 	server: Server

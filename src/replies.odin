@@ -12,7 +12,11 @@ RPL_MYINFO         :: 4   // 004
 RPL_NAMREPLY       :: 353 // 353
 RPL_ENDOFNAMES     :: 366 // 366
 
+ERR_NOSUCHNICK     :: 401 // 401
 ERR_NOSUCHCHANNEL  :: 403 // 403
+ERR_CANNOTSENDTOCHAN :: 404 // 404
+ERR_NORECIPIENT    :: 411 // 411
+ERR_NOTEXTTOSEND   :: 412 // 412
 ERR_NONICKNAMEGIVEN :: 431 // 431
 ERR_ERRONEUSNICKNAME :: 432 // 432
 ERR_NICKNAMEINUSE  :: 433 // 433
@@ -211,6 +215,39 @@ send_err_notonchannel :: proc(server: ^Server, client: ^Client, channel_name: st
 	reply := format_reply(server, client, ERR_NOTONCHANNEL, []string{channel_name}, "You're not on that channel")
 	defer delete(reply)
 	client_send(client, reply)
+}
+
+// ===== MESSAGING FEATURE ERROR REPLIES =====
+
+// send_err_nosuchnick sends ERR_NOSUCHNICK (401)
+// Format: :server 401 <nick> <target> :No such nick/channel
+send_err_nosuchnick :: proc(server: ^Server, client: ^Client, target: string) {
+	// TODO: Format reply with ERR_NOSUCHNICK code
+	// TODO: Include target nickname in params
+	// TODO: Send reply to client
+}
+
+// send_err_cannotsendtochan sends ERR_CANNOTSENDTOCHAN (404)
+// Format: :server 404 <nick> <channel> :Cannot send to channel
+send_err_cannotsendtochan :: proc(server: ^Server, client: ^Client, channel: string) {
+	// TODO: Format reply with ERR_CANNOTSENDTOCHAN code
+	// TODO: Include channel name in params
+	// TODO: Send reply to client
+}
+
+// send_err_norecipient sends ERR_NORECIPIENT (411)
+// Format: :server 411 <nick> :No recipient given (<command>)
+send_err_norecipient :: proc(server: ^Server, client: ^Client, command: string) {
+	// TODO: Format reply with ERR_NORECIPIENT code
+	// TODO: Include command name in trailing message
+	// TODO: Send reply to client
+}
+
+// send_err_notexttosend sends ERR_NOTEXTTOSEND (412)
+// Format: :server 412 <nick> :No text to send
+send_err_notexttosend :: proc(server: ^Server, client: ^Client) {
+	// TODO: Format reply with ERR_NOTEXTTOSEND code
+	// TODO: Send reply to client
 }
 
 // ===== CHANNELS FEATURE TESTS =====
