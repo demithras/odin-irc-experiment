@@ -120,6 +120,20 @@ git log --oneline -1  # Should show your commit
 git status            # Should be clean
 ```
 
+## Agent Launch — MANDATORY `bypassPermissions`
+
+ALL stage agents (S2–S7) MUST be launched with `mode: "bypassPermissions"`. Agents write to `logs/`, `pages/`, `src/`, `tests/`, `docs/` — all safe, known directories. Without bypass, file writes trigger interactive permission prompts that break autonomous pipeline flow.
+
+```python
+Task(
+    model="sonnet",
+    mode="bypassPermissions",
+    prompt="..."
+)
+```
+
+This was Entry 13 in Human Decisions — Messaging iteration required human approval for log writes, defeating the zero-interaction goal.
+
 ## Orchestrator Role Boundaries
 
 ### YOU MAY

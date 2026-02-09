@@ -110,3 +110,11 @@
     - **Impact**: Updated `.claude/agents/stage-6-integration.md` (removed Pragmatic Fix Protocol section). Updated `.claude/CLAUDE.md` (replaced pragmatic fix with "no exceptions" rule).
     - **Bug bead**: [[irc-zfb]] (P1) — blocks [[irc-q9d]] (S6 Integration)
     - **Evidence for [[H2 — Pipeline Trust]]**: Pipeline discipline hardens through repeated enforcement. Rules should match actual practice, not theoretical flexibility.
+  - **Entry 13** — Agent File Write Permissions Break Autonomous Flow #decision/process
+    stage:: all
+    date:: 2026-02-09
+    - **Found**: During Messaging iteration, agents writing log files (`logs/`, `pages/`) triggered permission prompts requiring human approval. This broke the goal of zero human interaction.
+    - **Root cause**: Only S6 agents were launched with `mode: "bypassPermissions"` (for network access). S2-S5 and S7 agents used default permission mode, which prompts for file writes.
+    - **Decision**: All pipeline stage agents should use `mode: "bypassPermissions"` since they write to known, safe directories (`logs/`, `pages/`, `src/`, `tests/`, `docs/`).
+    - **Impact**: Update orchestrator protocol to mandate `bypassPermissions` for all stage agents.
+    - **Evidence for [[H2 — Pipeline Trust]]**: Autonomous pipeline requires autonomous agents. Permission prompts are friction that undermines trust in the pipeline's ability to run unattended.
