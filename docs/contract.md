@@ -756,3 +756,295 @@ When implementing Odin procs, ensure compliance with:
 
 **Signed**: Stage 4 Agent (Contract Agreement)
 **Date**: 2026-02-06 (Channels feature appended)
+
+---
+
+## Messaging
+
+### PRIVMSG — Private Message to Channel or User
+
+- **Input bytes**: `PRIVMSG <target> :<text>\r\n`
+  - Example (channel): `PRIVMSG #test :Hello everyone!\r\n`
+  - Example (user): `PRIVMSG bob :Hi Bob, private message\r\n`
+  - Example (missing recipient): `PRIVMSG\r\n`
+  - Example (missing text): `PRIVMSG bob\r\n`
+
+- **Behavior**:
+  - Server parses PRIVMSG command and extracts target and message text
+  - Validate recipient parameter exists (len(params) > 0) → ERR_NORECIPIENT if missing
+  - Validate message text exists (trailing parameter or params[1]) → ERR_NOTEXTTOSEND if missing
+  - Determine if target is channel (starts with #) or user (nickname)
+  - **Channel path**:
+    - Look up channel in server.channels map
+    - If channel doesn't exist → ERR_NOSUCHCHANNEL
+    - Validate sender is member of channel → ERR_CANNOTSENDTOCHAN if not
+    - Format PRIVMSG with sender prefix: `:<sender>!<sender>@localhost PRIVMSG <channel> :<text>\r\n`
+    - Broadcast to all channel members EXCEPT sender (no echo)
+  - **User path**:
+    - Look up target client by nickname (server_find_client_by_nickname)
+    - If target doesn't exist → ERR_NOSUCHNICK
+    - Format PRIVMSG with sender prefix: `:<sender>!<sender>@localhost PRIVMSG <target> :<text>\r\n`
+    - Send to target client only (no echo to sender)
+
+- **Output (success — channel message to recipients)**:
+  - **PRIVMSG message**: `:<sender>!<sender>@localhost PRIVMSG <channel> :<text>\r\n`
+  - Example: `:alice!alice@localhost PRIVMSG #test :Hello everyone!\r\n`
+  - Format: prefix = `sender!sender@localhost`, command = `PRIVMSG`, params = `[channel]`, trailing = text
+  - Sent to all channel members EXCEPT sender
+  - Sender receives NO echo
+
+- **Output (success — direct message to target)**:
+  - **PRIVMSG message**: `:<sender>!<sender>@localhost PRIVMSG <target> :<text>\r\n`
+  - Example: `:alice!alice@localhost PRIVMSG bob :Hi Bob, private message\r\n`
+  - Format: prefix = `sender!sender@localhost`, command = `PRIVMSG`, params = `[target]`, trailing = text
+  - Sent to target client only
+  - Sender receives NO echo
+
+- **Output (error — no such user)**:
+  - **ERR_NOSUCHNICK (401)**: `:server 401 <sender> <target> :No such nick/channel\r\n`
+  - Example: `:server 401 alice nonexistent :No such nick/channel\r\n`
+  - Format: code 401, params = `[target]`, trailing = "No such nick/channel"
+  - State: No change
+
+- **Output (error — no such channel)**:
+  - **ERR_NOSUCHCHANNEL (403)**: `:server 403 <sender> <channel> :No such channel\r\n`
+  - Example: `:server 403 alice #nonexistent :No such channel\r\n`
+  - Format: code 403, params = `[channel]`, trailing = "No such channel"
+  - State: No change
+
+- **Output (error — cannot send to channel)**:
+  - **ERR_CANNOTSENDTOCHAN (404)**: `:server 404 <sender> <channel> :Cannot send to channel\r\n`
+  - Example: `:server 404 alice #private :Cannot send to channel\r\n`
+  - Format: code 404, params = `[channel]`, trailing = "Cannot send to channel"
+  - Condition: Sender is not a member of the channel
+  - State: No change
+
+- **Output (error — no recipient)**:
+  - **ERR_NORECIPIENT (411)**: `:server 411 <sender> :No recipient given (PRIVMSG)\r\n`
+  - Example: `:server 411 alice :No recipient given (PRIVMSG)\r\n`
+  - Format: code 411, params = `[]`, trailing = "No recipient given (PRIVMSG)"
+  - Condition: PRIVMSG command sent with no parameters
+  - State: No change
+
+- **Output (error — no text to send)**:
+  - **ERR_NOTEXTTOSEND (412)**: `:server 412 <sender> :No text to send\r\n`
+  - Example: `:server 412 alice :No text to send\r\n`
+  - Format: code 412, params = `[]`, trailing = "No text to send"
+  - Condition: PRIVMSG has recipient but no message text
+  - State: No change
+
+- **State changes**:
+  - Success path: No state changes (messages are transient, not stored)
+  - Error path: No state changes
+
+- **Test ref**:
+  - `features/messaging.feature`:
+    - Lines 12-17: User sends message to channel
+    - Lines 19-26: Broadcast to multiple channel members
+    - Lines 28-31: Direct message to another user
+    - Lines 33-35: Cannot send to non-existent user (ERR_NOSUCHNICK)
+    - Lines 37-39: Cannot send to non-existent channel (ERR_NOSUCHCHANNEL)
+    - Lines 41-44: Cannot send to channel user is not in (ERR_CANNOTSENDTOCHAN)
+    - Lines 46-48: Missing recipient (ERR_NORECIPIENT)
+    - Lines 50-52: Missing text (ERR_NOTEXTTOSEND)
+  - `tests/steps/messaging_steps.py`:
+    - Lines 14-17: client_sends_privmsg step
+    - Lines 20-25: client_sends_raw_command step
+    - Lines 28-32: exact message verification
+    - Lines 35-42: no echo verification
+    - Lines 45-77: Error code verification steps
+  - `tests/mock_irc_server.py`:
+    - Lines 269-334: process_privmsg (full PRIVMSG logic)
+    - Lines 256-265: process_raw parameter validation
+    - Line 302: Channel PRIVMSG format `f":{sender_nick}!{sender_nick}@localhost PRIVMSG {target} :{message_text}\r\n"`
+    - Line 328: Direct PRIVMSG format `f":{sender_nick}!{sender_nick}@localhost PRIVMSG {target} :{message_text}\r\n"`
+    - Line 303-305: Broadcast to all members except sender
+  - `tests/server_backend.py`:
+    - Lines 106-117: ServerBackend.send_privmsg interface
+    - Lines 274-298: MockBackend.send_privmsg implementation
+    - **RealBackend.send_privmsg**: ⚠️ **MISSING** — gap for S6
+
+- **Skeleton ref**:
+  - `src/handlers.odin`:
+    - Lines 154-177: handle_privmsg proc (stub with TODO comments)
+    - Lines 156-160: Parameter validation TODOs
+    - Lines 162-167: Channel message TODOs
+    - Lines 169-172: User message TODOs
+    - Lines 174-176: Error case TODOs
+  - `src/replies.odin`:
+    - Lines 15-19: Error code constants (ERR_NOSUCHNICK=401, ERR_CANNOTSENDTOCHAN=404, ERR_NORECIPIENT=411, ERR_NOTEXTTOSEND=412)
+    - Lines 222-228: send_err_nosuchnick proc (stub)
+    - Lines 230-236: send_err_cannotsendtochan proc (stub)
+    - Lines 238-244: send_err_norecipient proc (stub)
+    - Lines 246-251: send_err_notexttosend proc (stub)
+    - Lines 204-209: send_err_nosuchchannel proc (already implemented for Channels)
+  - `src/message.odin`:
+    - Lines 110-140: message_format proc (formats Message → IRC string)
+  - `src/server.odin`:
+    - Lines 203-220: server_broadcast_to_channel proc (already implemented for Channels)
+    - TODO: server_find_client_by_nickname proc (needs implementation)
+
+- **Edge cases**:
+  - **PRIVMSG echo**: Server MUST NOT echo PRIVMSG back to sender (tests verify no echo)
+  - **Empty message text**: `PRIVMSG bob :\r\n` → empty trailing is valid, should be allowed
+  - **Channel vs user disambiguation**: Target starting with # is channel, otherwise user
+  - **Non-existent vs not-in-channel**: Different error codes (403 vs 404)
+  - **Message text with `:` inside**: Trailing parameter can contain `:` (e.g., `:Text: with colons`)
+  - **Multiple recipients**: Not supported in this implementation (single target only)
+
+---
+
+## Message Format Alignment — Messaging Feature
+
+### PRIVMSG to Channel Format
+- **Mock produces**: `f":{sender_nick}!{sender_nick}@localhost PRIVMSG {target} :{message_text}\r\n"` (line 302, mock_irc_server.py)
+- **Odin produces**: `message_format(&privmsg)` where:
+  - `privmsg.prefix = fmt.aprintf("%s!%s@localhost", client.nickname, client.nickname)`
+  - `privmsg.command = "PRIVMSG"`
+  - `privmsg.params = [target]`
+  - `privmsg.trailing = message_text`
+  - `message_format` produces `:<prefix> <command> <params[0]> :<trailing>\r\n` (line 110-140, message.odin)
+- **Alignment**: ✅ ALIGNED — Both produce `:<sender>!<sender>@localhost PRIVMSG <target> :<text>\r\n`
+
+### PRIVMSG to User Format
+- Same as channel format, just different target (nickname instead of #channel)
+- **Alignment**: ✅ ALIGNED
+
+### ERR_NOSUCHNICK Format (401)
+- **Mock produces**: `f":server 401 {sender_nick} {target} :No such nick/channel\r\n"` (line 323, mock_irc_server.py)
+- **Odin produces**: `format_reply(server, client, ERR_NOSUCHNICK, []string{target}, "No such nick/channel")`
+- **Alignment**: ✅ ALIGNED — Both produce `:server 401 <sender> <target> :No such nick/channel\r\n`
+
+### ERR_NOSUCHCHANNEL Format (403)
+- **Mock produces**: `f":server 403 {sender_nick} {target} :No such channel\r\n"` (line 289, mock_irc_server.py)
+- **Odin produces**: `format_reply(server, client, ERR_NOSUCHCHANNEL, []string{target}, "No such channel")` (line 207, replies.odin)
+- **Alignment**: ✅ ALIGNED — Both produce `:server 403 <sender> <channel> :No such channel\r\n`
+
+### ERR_CANNOTSENDTOCHAN Format (404)
+- **Mock produces**: `f":server 404 {sender_nick} {target} :Cannot send to channel\r\n"` (line 296, mock_irc_server.py)
+- **Odin produces**: `format_reply(server, client, ERR_CANNOTSENDTOCHAN, []string{channel}, "Cannot send to channel")`
+- **Alignment**: ✅ ALIGNED — Both produce `:server 404 <sender> <channel> :Cannot send to channel\r\n`
+
+### ERR_NORECIPIENT Format (411)
+- **Mock produces**: `f":server 411 {nick} :No recipient given (PRIVMSG)\r\n"` (line 261, mock_irc_server.py)
+- **Odin produces**: `format_reply(server, client, ERR_NORECIPIENT, []string{}, "No recipient given (PRIVMSG)")`
+- **Alignment**: ✅ ALIGNED — Both produce `:server 411 <sender> :No recipient given (PRIVMSG)\r\n`
+
+### ERR_NOTEXTTOSEND Format (412)
+- **Mock produces**: `f":server 412 {nick} :No text to send\r\n"` (line 265, mock_irc_server.py)
+- **Odin produces**: `format_reply(server, client, ERR_NOTEXTTOSEND, []string{}, "No text to send")`
+- **Alignment**: ✅ ALIGNED — Both produce `:server 412 <sender> :No text to send\r\n`
+
+---
+
+## ServerBackend Interface Gaps — Messaging Feature
+
+### Current State
+
+- **ServerBackend base class** (server_backend.py, lines 6-117):
+  - Has: `setup_client`, `setup_registered_client`, `send_nick`, `send_user`, `send_raw`, `send_join`, `send_part`, `get_client_channels`
+  - **Missing**: `send_privmsg`
+
+- **MockBackend** (server_backend.py, lines 120-299):
+  - Has: `send_privmsg` (lines 274-298) — ✅ COMPLETE
+  - Calls `mock_server.process_privmsg`
+  - Feeds sender error responses and recipient messages to clients
+
+- **RealBackend** (server_backend.py, lines 301-525):
+  - **Missing**: `send_privmsg` — ⚠️ GAP FOR S6
+  - Needs implementation before integration tests can run
+
+### Required Changes for S6
+
+1. **Add to ServerBackend base class** (abstract interface):
+   ```python
+   def send_privmsg(self, sender_name, target, message_text):
+       raise NotImplementedError
+   ```
+
+2. **Implement in RealBackend**:
+   ```python
+   def send_privmsg(self, sender_name, target, message_text):
+       client = self.clients[sender_name]
+       client.send_raw(f"PRIVMSG {target} :{message_text}")
+       time.sleep(0.05)
+
+       # Read error responses (401, 403, 404, 411, 412)
+       responses = self._read_responses(client, max_messages=1,
+                                        stop_codes=["401", "403", "404", "411", "412"])
+       for msg in responses:
+           client.messages.append(msg)
+
+       # Multi-client polling for message delivery (same as send_join/send_part)
+       for other_name, other_client in self.clients.items():
+           if other_name != sender_name:
+               other_responses = self._read_responses(other_client, max_messages=1, timeout=0.2)
+               for msg in other_responses:
+                   other_client.messages.append(msg)
+
+       return responses if responses else []
+   ```
+
+3. **Multi-client notification handling**:
+   - When alice sends PRIVMSG to #lobby, bob and charlie MUST receive the message
+   - RealBackend needs to poll ALL client sockets after send_privmsg (same as send_join)
+   - Already solved in Channels feature — same pattern applies here
+
+### S6 Integration Strategy
+
+- **Phase 1**: Add `send_privmsg` stub to RealBackend
+- **Phase 2**: Implement error cases (single client, no polling needed)
+- **Phase 3**: Implement channel broadcast (multi-client polling, reuse send_join pattern)
+- **Phase 4**: Implement direct messages (multi-client polling for target lookup)
+
+---
+
+## Conflict Analysis Summary — Messaging Feature
+
+All clauses are **aligned** — Python tests and Odin skeleton are compatible:
+
+- **PRIVMSG command**: Tests expect parameter validation (recipient, text), target type detection (channel vs user), message formatting, broadcast logic. Skeleton provides stub with TODO comments covering all paths.
+- **Channel messaging**: Tests expect channel lookup, membership check, broadcast to all except sender. Skeleton has `server_broadcast_to_channel` already implemented from Channels.
+- **User messaging**: Tests expect nickname lookup, direct delivery. Skeleton needs `server_find_client_by_nickname` helper (not yet implemented).
+- **Error codes**: Tests assert exact numeric codes (401, 403, 404, 411, 412). Skeleton provides matching constants in replies.odin.
+- **Message formats**: Tests expect exact byte sequences. Skeleton uses `message_format` (proven in Connection/Channels) and `format_reply` (proven in Connection/Channels).
+- **No echo**: Tests verify sender does NOT receive their own PRIVMSG. Skeleton broadcast functions already support exclude logic.
+
+**One gap identified**: RealBackend missing `send_privmsg` method for S6 — will need implementation before integration tests can run.
+
+**One helper needed**: `server_find_client_by_nickname` proc in server.odin for user message lookup.
+
+No conflicts detected. Contract is ready for Stage 5 (Implementation).
+
+---
+
+## Implementation Checklist (Stage 5) — Messaging Feature
+
+When implementing Odin procs, ensure compliance with:
+
+- [ ] PRIVMSG validates recipient parameter exists (len(params) > 0) → ERR_NORECIPIENT (411)
+- [ ] PRIVMSG validates message text exists (trailing or params[1]) → ERR_NOTEXTTOSEND (412)
+- [ ] PRIVMSG determines target type (channel if starts with #, else user)
+- [ ] Channel PRIVMSG validates channel exists → ERR_NOSUCHCHANNEL (403)
+- [ ] Channel PRIVMSG validates sender is member → ERR_CANNOTSENDTOCHAN (404)
+- [ ] Channel PRIVMSG format is `:<sender>!<sender>@localhost PRIVMSG <channel> :<text>\r\n`
+- [ ] Channel PRIVMSG broadcast to all members EXCEPT sender (no echo)
+- [ ] User PRIVMSG validates target user exists → ERR_NOSUCHNICK (401)
+- [ ] User PRIVMSG format is `:<sender>!<sender>@localhost PRIVMSG <target> :<text>\r\n`
+- [ ] User PRIVMSG sent to target only (no echo to sender)
+- [ ] Implement `server_find_client_by_nickname` helper in server.odin
+- [ ] ERR_NOSUCHNICK format is `:server 401 <sender> <target> :No such nick/channel\r\n`
+- [ ] ERR_CANNOTSENDTOCHAN format is `:server 404 <sender> <channel> :Cannot send to channel\r\n`
+- [ ] ERR_NORECIPIENT format is `:server 411 <sender> :No recipient given (PRIVMSG)\r\n`
+- [ ] ERR_NOTEXTTOSEND format is `:server 412 <sender> :No text to send\r\n`
+- [ ] Implement send_err_nosuchnick using format_reply
+- [ ] Implement send_err_cannotsendtochan using format_reply
+- [ ] Implement send_err_norecipient using format_reply
+- [ ] Implement send_err_notexttosend using format_reply
+
+---
+
+**Contract Status**: ✅ AGREED — Ready for Stage 5 Implementation
+
+**Signed**: Stage 4 Agent (Contract Agreement)
+**Date**: 2026-02-09 (Messaging feature appended)
