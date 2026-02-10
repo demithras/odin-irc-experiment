@@ -126,3 +126,11 @@
     - **Decision**: Eliminate `logs/` directory entirely. All artifacts go to `pages/` in Logseq outline format. Detail logs use naming convention `Log — S<N> <Stage>: <Feature>.md`.
     - **Impact**: Migrated 20 files (7,162 lines) to Logseq format in `pages/`. Updated 8 agent protocol files. Fixed 20+ broken wiki links across journals and summary pages. Deleted `logs/` directory.
     - **Evidence for [[H3 — Logseq Traceability]]**: Traceability requires ALL artifacts in the graph. A two-tier system with half the data outside Logseq undermines the hypothesis. Now 100% of project artifacts are graph-visible.
+  - **Entry 15** — bypassPermissions Not Fully Effective for Subagents #decision/process
+    stage:: 2
+    date:: 2026-02-10
+    - **Found**: Keepalive S2 agent launched with `mode: "bypassPermissions"` still triggered file write permission prompts for `pages/` files. Human had to approve each edit manually.
+    - **Root cause**: Unknown — `bypassPermissions` was correctly set in `Task()` call, same as mandated in Entry 13. May be a Claude Code platform behavior change or interaction with file paths containing em-dash characters.
+    - **Workaround**: Human selected "Yes, allow all edits during this session (shift+tab)" — subsequent stages should run without prompts for the rest of this session.
+    - **Impact**: Minor friction, did not block completion. S2 completed successfully after approvals.
+    - **Evidence for [[H2 — Pipeline Trust]]**: Even with correct configuration, platform-level permission handling can introduce friction. Workaround available but not ideal for fully autonomous pipeline.
