@@ -116,6 +116,30 @@ class ServerBackend:
         """
         raise NotImplementedError
 
+    def send_ping(self, client_name, token):
+        """Send PING command for a client.
+
+        Args:
+            client_name: Client identifier
+            token: Token to echo back (can be empty string)
+
+        Returns:
+            List of response strings with PONG reply
+        """
+        raise NotImplementedError
+
+    def send_pong(self, client_name, token):
+        """Send PONG command for a client.
+
+        Args:
+            client_name: Client identifier
+            token: Token from PONG command
+
+        Returns:
+            List of response strings (empty for no-op)
+        """
+        raise NotImplementedError
+
 
 class MockBackend(ServerBackend):
     """Uses MockIRCServer — fast, no network."""
@@ -296,6 +320,36 @@ class MockBackend(ServerBackend):
 
         # Return error responses if any (empty list if successful)
         return result["sender_responses"] if result["sender_responses"] else []
+
+    def send_ping(self, client_name, token):
+        """Send PING command for a client.
+
+        Args:
+            client_name: Client identifier
+            token: Token to echo back (can be empty string)
+
+        Returns:
+            List of response strings with PONG reply
+        """
+        responses = self.mock_server.process_ping(client_name, token)
+        # Feed PONG response to client
+        if responses:
+            client = self.clients[client_name]
+            client.feed_responses(responses)
+        return responses
+
+    def send_pong(self, client_name, token):
+        """Send PONG command for a client.
+
+        Args:
+            client_name: Client identifier
+            token: Token from PONG command
+
+        Returns:
+            List of response strings (empty for no-op)
+        """
+        responses = self.mock_server.process_pong(client_name, token)
+        return responses if responses else []
 
 
 class RealBackend(ServerBackend):
@@ -553,3 +607,47 @@ class RealBackend(ServerBackend):
                         other_client.messages.append(msg)
 
         return sender_responses
+
+    def send_ping(self, client_name, token):
+        """Send PING command for a client.
+
+        Args:
+            client_name: Client identifier
+            token: Token to echo back (can be empty string)
+
+        Returns:
+            List of response strings with PONG reply
+        """
+        client = self.clients[client_name]
+        if token:
+            client.send_raw(f"PING {token}")
+        else:
+            client.send_raw("PING")
+        time.sleep(0.05)
+
+        # Read PONG response
+        responses = self._read_responses(client, max_messages=1, timeout=0.3)
+        for msg in responses:
+            client.messages.append(msg)
+
+        return responses
+
+    def send_pong(self, client_name, token):
+        """Send PONG command for a client.
+
+        Args:
+            client_name: Client identifier
+            token: Token from PONG command
+
+        Returns:
+            List of response strings (empty for no-op)
+        """
+        client = self.clients[client_name]
+        if token:
+            client.send_raw(f"PONG {token}")
+        else:
+            client.send_raw("PONG")
+        time.sleep(0.05)
+
+        # No response expected (no-op)
+        return []

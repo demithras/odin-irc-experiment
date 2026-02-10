@@ -412,3 +412,28 @@ class TestMockIRCServer(unittest.TestCase):
         self.assertEqual(len(responses), 1)
         self.assertIn("412", responses[0])  # ERR_NOTEXTTOSEND
         self.assertIn("No text to send", responses[0])
+
+    def test_process_ping_with_token_returns_pong(self):
+        """Test that process_ping() returns PONG with token."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        responses = server.process_ping("alice", "12345")
+        self.assertIsNotNone(responses)
+        self.assertEqual(len(responses), 1)
+        self.assertEqual(responses[0], "PONG localhost :12345\r\n")
+
+    def test_process_ping_with_empty_token_returns_pong_without_colon(self):
+        """Test that process_ping() returns PONG without colon for empty token."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        responses = server.process_ping("alice", "")
+        self.assertIsNotNone(responses)
+        self.assertEqual(len(responses), 1)
+        self.assertEqual(responses[0], "PONG localhost\r\n")
+
+    def test_process_pong_is_noop(self):
+        """Test that process_pong() is a no-op and returns None."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        responses = server.process_pong("alice", "anything")
+        self.assertIsNone(responses)

@@ -266,6 +266,33 @@ class MockIRCServer:
 
         return None
 
+    def process_ping(self, client_name, token):
+        """Process PING command from a client.
+
+        Args:
+            client_name: Client identifier
+            token: Optional token to echo back
+
+        Returns:
+            List of response strings with PONG reply
+        """
+        if token:
+            return [f"PONG localhost :{token}\r\n"]
+        else:
+            return [f"PONG localhost\r\n"]
+
+    def process_pong(self, client_name, token):
+        """Process PONG command from a client.
+
+        Args:
+            client_name: Client identifier
+            token: Token from client's PONG
+
+        Returns:
+            None (no-op in MVP)
+        """
+        return None
+
     def process_privmsg(self, sender_name, target, message_text):
         """Process PRIVMSG command from a client.
 

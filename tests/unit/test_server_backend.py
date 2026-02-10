@@ -227,3 +227,27 @@ def test_mock_backend_send_privmsg_to_channel():
     # Bob should receive the message
     assert len(bob.messages) == 1
     assert ":alice!alice@localhost PRIVMSG #test :Hello everyone!" in bob.messages[0]
+
+
+def test_mock_backend_send_ping_with_token():
+    """Test send_ping with token returns PONG and feeds to client."""
+    backend = MockBackend()
+    backend.setup_registered_client("alice")
+
+    responses = backend.send_ping("alice", "12345")
+
+    assert len(responses) == 1
+    assert responses[0] == "PONG localhost :12345\r\n"
+    # Client should have received the PONG
+    alice = backend.clients["alice"]
+    assert any("PONG localhost :12345" in msg for msg in alice.messages)
+
+
+def test_mock_backend_send_pong_is_noop():
+    """Test send_pong is a no-op and returns empty list."""
+    backend = MockBackend()
+    backend.setup_registered_client("alice")
+
+    responses = backend.send_pong("alice", "anything")
+
+    assert responses == []
