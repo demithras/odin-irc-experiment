@@ -148,8 +148,11 @@ test_handle_user :: proc(t: ^testing.T) {
 }
 
 // handle_ping processes the PING command
+// Responds with PONG reply echoing the token
 handle_ping :: proc(server: ^Server, client: ^Client, message: ^Message) {
-	// Stub - not part of Connection feature
+	// TODO: Extract token from message.params[0] if present
+	// TODO: If token present and non-empty, send "PONG localhost :token"
+	// TODO: If no token or empty token, send "PONG localhost"
 }
 
 // handle_privmsg processes the PRIVMSG command
@@ -548,6 +551,13 @@ handle_part :: proc(server: ^Server, client: ^Client, message: ^Message) {
 	}
 }
 
+// handle_pong processes the PONG command
+// Server ignores client PONG in MVP (no-op)
+handle_pong :: proc(server: ^Server, client: ^Client, message: ^Message) {
+	// TODO: No-op in MVP - server ignores client PONG messages
+	// Future: Could be used for keepalive tracking
+}
+
 // handle_quit processes the QUIT command
 handle_quit :: proc(server: ^Server, client: ^Client, message: ^Message) {
 	// Stub - not part of Connection feature
@@ -562,6 +572,8 @@ dispatch_command :: proc(server: ^Server, client: ^Client, message: ^Message) {
 		handle_user(server, client, message)
 	case "PING":
 		handle_ping(server, client, message)
+	case "PONG":
+		handle_pong(server, client, message)
 	case "PRIVMSG":
 		handle_privmsg(server, client, message)
 	case "JOIN":

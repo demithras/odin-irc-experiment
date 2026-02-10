@@ -1,0 +1,74 @@
+- **Log — S3 Architecture: Keepalive** #log/detail #stage/3
+  type:: log
+  status:: complete
+  stage:: 3
+  feature:: [[Keepalive]]
+  summary-page:: [[Stage 3 — Architecture: Keepalive]]
+  - **Decision 1**: PING/PONG Handler Skeletons #arch/decision
+    - **Context**: The Keepalive feature requires the server to respond to PING commands with PONG replies. The BDD scenarios specify:
+      - PING with token → PONG localhost :token
+      - PING without token → PONG localhost
+      - Client PONG → no-op (server ignores)
+    - **Options considered**:
+      - Option A: Implement PONG logic directly in handle_ping (inline)
+      - Option B: Create separate helper proc send_pong_reply for formatting
+      - Option C: Use existing message_format infrastructure with dedicated helper
+    - **Chosen**: Option C — send_pong_reply helper in replies.odin
+      - **Rationale**: Follows established pattern from Messaging/Channels features where reply formatting is separated into replies.odin. Maintains consistency with send_err_* and send_rpl_* helpers.
+      - **Skeleton signature**: send_pong_reply :: proc(client: ^Client, token: string)
+    - **Odin reference**: `src/replies.odin::send_pong_reply`
+    - **Test reference**: features/keepalive.feature scenarios 1-4
+  - **Decision 2**: handle_ping TODO Structure #arch/decision
+    - **Context**: handle_ping must extract token from message params and call send_pong_reply with appropriate formatting
+    - **Options considered**:
+      - Option A: Check message.params length, extract token if present
+      - Option B: Always send trailing format, use empty string for no token
+      - Option C: Separate logic for empty vs non-empty token
+    - **Chosen**: Option C — conditional logic based on token presence/emptiness
+      - **Rationale**: BDD scenarios distinguish between "PONG localhost" (no colon) and "PONG localhost :token" (with colon). This requires explicit branching.
+      - **TODO comments**:
+        - Extract token from message.params[0] if present
+        - If token present and non-empty, send "PONG localhost :token"
+        - If no token or empty token, send "PONG localhost"
+    - **Odin reference**: `src/handlers.odin::handle_ping`
+    - **Test reference**: Scenario 1 (token), Scenario 3 (empty token)
+  - **Decision 3**: handle_pong No-Op Implementation #arch/decision
+    - **Context**: BDD Scenario 5 specifies that client PONG messages are ignored in MVP (no error, just no-op)
+    - **Options considered**:
+      - Option A: Empty proc body
+      - Option B: TODO comment explaining future use
+      - Option C: Log and ignore
+    - **Chosen**: Option B — TODO comment for future keepalive tracking
+      - **Rationale**: Makes intent explicit for S5 implementation. In production, PONGs could be used to track client liveness.
+      - **TODO comment**: "No-op in MVP - server ignores client PONG messages. Future: Could be used for keepalive tracking"
+    - **Odin reference**: `src/handlers.odin::handle_pong`
+    - **Test reference**: Scenario 5 (client PONG → no error)
+  - **Decision 4**: Dispatch Table Update #arch/decision
+    - **Context**: Need to route PONG command to handle_pong in dispatch_command switch
+    - **Options considered**:
+      - Option A: Add PONG case to existing switch
+      - Option B: Handle PONG as unknown command (ignore)
+    - **Chosen**: Option A — explicit PONG case in dispatch_command
+      - **Rationale**: Even though handle_pong is a no-op, explicit routing makes the architecture clear and testable. Matches PING pattern.
+    - **Odin reference**: `src/handlers.odin::dispatch_command` line ~567
+    - **Test reference**: Scenario 5 expects PONG to be recognized (no error)
+  - **Decision 5**: send_pong_reply Signature Design #arch/decision
+    - **Context**: Helper needs to format PONG messages with conditional trailing parameter
+    - **Options considered**:
+      - Option A: send_pong_reply(client, token) — token may be empty string
+      - Option B: send_pong_reply(client, token, has_token) — explicit flag
+      - Option C: Two separate procs: send_pong_with_token, send_pong_without_token
+    - **Chosen**: Option A — single proc with empty string check
+      - **Rationale**: Simplest signature. S5 implementation can check len(token) > 0 to decide format. Matches Odin idiom for optional string parameters.
+      - **TODO comments**:
+        - Build PONG message: "PONG localhost" or "PONG localhost :token"
+        - Use message_format to format correctly
+        - Send via client_send
+    - **Odin reference**: `src/replies.odin::send_pong_reply`
+    - **Test reference**: Scenarios 1-4 (various token formats)
+  - **Verification**: Compilation and Tests
+    - **Command**: odin check src/
+    - **Result**: SUCCESS — code compiles without errors
+    - **Command**: odin test src/
+    - **Result**: SUCCESS — all 54 baseline tests pass, no regressions
+    - **Baseline preserved**: No existing functionality broken by skeleton additions

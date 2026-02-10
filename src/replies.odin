@@ -314,6 +314,16 @@ test_send_err_notexttosend_format :: proc(t: ^testing.T) {
 	testing.expect(t, reply == ":server 412 alice :No text to send\r\n", "ERR_NOTEXTTOSEND format should match expected")
 }
 
+// ===== KEEPALIVE FEATURE HELPERS =====
+
+// send_pong_reply sends a PONG response to the client
+// Format: "PONG localhost :token" or "PONG localhost" if token empty
+send_pong_reply :: proc(client: ^Client, token: string) {
+	// TODO: Build PONG message: "PONG localhost" or "PONG localhost :token"
+	// TODO: Use message_format to format correctly
+	// TODO: Send via client_send
+}
+
 // ===== CHANNELS FEATURE TESTS =====
 
 @(test)
