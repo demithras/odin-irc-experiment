@@ -1,0 +1,206 @@
+- **Log — S4 Contract: Keepalive** #log/detail #stage/4
+  type:: log
+  status:: complete
+  stage:: 4
+  feature:: [[Keepalive]]
+  summary-page:: [[Stage 4 — Contract: Keepalive]]
+  - **Skeleton Verification**
+    - ✅ S3 skeleton constraint verified — all proc bodies are TODO-only
+    - **Procs checked**:
+      - `handle_ping` (src/handlers.odin:152-156) — ✅ TODO comments only
+      - `handle_pong` (src/handlers.odin:556-559) — ✅ TODO comments only
+      - `send_pong_reply` (src/replies.odin:321-325) — ✅ TODO comments only
+      - PONG dispatch (src/handlers.odin:575-576) — ✅ Routing only
+    - **S3 Output**: [[Stage 3 — Architecture: Keepalive]]
+    - **Verification Result**: PASS — No implementations found, only TODOs and routing
+  - **Contract Clauses**
+    - **Clause 1**: PING with token #contract/clause
+      - **Test expects** (keepalive_steps.py:14-19):
+        - Step: `"alice" sends PING "12345"`
+        - Calls: `server_backend.send_ping(client_name, token)`
+        - Expected response: `PONG localhost :12345\r\n`
+      - **Mock produces** (mock_irc_server.py:279-280):
+        - `f"PONG localhost :{token}\r\n"` when token is non-empty
+      - **RealBackend produces** (server_backend.py:621-633):
+        - Sends: `f"PING {token}"` via `client.send_raw`
+        - Reads PONG response with 0.3s timeout
+      - **Skeleton provides** (handlers.odin:152-156):
+        - `handle_ping` proc with TODOs:
+          - Extract token from message.params[0]
+          - Send "PONG localhost :token" if token present
+      - **Status**: ✅ ALIGNED
+      - **Contract**: Input `PING <token>\r\n` → Output `PONG localhost :<token>\r\n`
+    - **Clause 2**: PING with empty token #contract/clause
+      - **Test expects** (features/keepalive.feature:23-24):
+        - Step: `"alice" sends PING ""`
+        - Expected response: `PONG localhost\r\n` (no trailing colon)
+      - **Mock produces** (mock_irc_server.py:281-282):
+        - `f"PONG localhost\r\n"` when token is empty or falsy
+      - **RealBackend produces** (server_backend.py:622-625):
+        - Sends: `"PING"` (no token) via `client.send_raw`
+        - Reads PONG response
+      - **Skeleton provides** (handlers.odin:154-155):
+        - TODO: If no token or empty token, send "PONG localhost"
+      - **Status**: ✅ ALIGNED
+      - **Contract**: Input `PING\r\n` or `PING \r\n` → Output `PONG localhost\r\n` (no colon)
+    - **Clause 3**: PING with multiple tokens #contract/clause
+      - **Test expects** (features/keepalive.feature:14-20):
+        - Multiple sequential PING commands
+        - Each PONG should echo the corresponding token
+      - **Mock produces** (mock_irc_server.py:269-282):
+        - Returns single PONG response per PING
+        - No state tracking between PINGs
+      - **Skeleton provides** (handlers.odin:152-156):
+        - Stateless handler — processes each PING independently
+      - **Status**: ✅ ALIGNED
+      - **Contract**: Each PING is independent, no cross-message state
+    - **Clause 4**: Client sends PONG (no-op) #contract/clause
+      - **Test expects** (features/keepalive.feature:30-32):
+        - Step: `"alice" sends PONG "anything"`
+        - Expected: No error codes (4xx, 5xx)
+      - **Mock produces** (mock_irc_server.py:284-294):
+        - `process_pong` returns `None` (no response)
+      - **RealBackend produces** (server_backend.py:635-653):
+        - Sends: `f"PONG {token}"` via `client.send_raw`
+        - Returns empty list (no response expected)
+      - **Skeleton provides** (handlers.odin:556-559):
+        - `handle_pong` proc with TODO: No-op in MVP
+      - **Status**: ✅ ALIGNED
+      - **Contract**: Client PONG → No response, no error
+    - **Clause 5**: PONG hostname format #contract/clause
+      - **Test expects** (features/keepalive.feature:12, 18, 20):
+        - All scenarios expect `PONG localhost :token`
+        - Server hostname is `localhost`
+      - **Mock produces** (mock_irc_server.py:280, 282):
+        - Hardcoded `"localhost"` in PONG replies
+      - **Skeleton provides** (handlers.odin:154-155):
+        - TODO mentions `PONG localhost` explicitly
+      - **Status**: ✅ ALIGNED
+      - **Contract**: Server hostname is `localhost` (literal string, not dynamic)
+  - **ServerBackend Interface Verification**
+    - **Interface methods** (server_backend.py:119-141):
+      - `send_ping(client_name, token)` — abstract method defined ✅
+      - `send_pong(client_name, token)` — abstract method defined ✅
+    - **MockBackend implementation** (server_backend.py:324-352):
+      - `send_ping` (lines 324-339) — ✅ COMPLETE
+        - Calls `mock_server.process_ping`
+        - Feeds PONG response to client
+        - Returns responses list
+      - `send_pong` (lines 341-352) — ✅ COMPLETE
+        - Calls `mock_server.process_pong`
+        - Returns empty list (no-op)
+    - **RealBackend implementation** (server_backend.py:611-653):
+      - `send_ping` (lines 611-633) — ✅ COMPLETE
+        - Sends `PING {token}` or `PING` via raw socket
+        - Reads PONG response with 0.3s timeout
+        - Appends to client.messages
+      - `send_pong` (lines 635-653) — ✅ COMPLETE
+        - Sends `PONG {token}` or `PONG` via raw socket
+        - No response expected (returns empty list)
+    - **Status**: ✅ NO GAPS — All backend methods implemented for S6
+  - **Step Definitions Review**
+    - **File**: tests/steps/keepalive_steps.py
+    - **Step**: `client_sends_ping` (lines 14-19)
+      - Uses regex parser to allow empty tokens: `"(?P<token>.*)"`
+      - Calls `server_backend.send_ping(client_name, token)`
+      - Feeds responses to client registry
+      - ✅ ALIGNED with Odin skeleton expectations
+    - **Step**: `client_sends_pong` (lines 22-25)
+      - Parses token with normal parser
+      - Calls `server_backend.send_pong(client_name, token)`
+      - No response handling (no-op)
+      - ✅ ALIGNED with Odin skeleton expectations
+    - **Step**: `client_should_not_receive_error` (lines 28-40)
+      - Checks for error codes starting with "4" or "5"
+      - Iterates through client.messages
+      - Asserts no errors found
+      - ✅ ALIGNED with no-op expectation
+  - **Message Format Alignment**
+    - **PONG with token format**:
+      - Mock: `"PONG localhost :{token}\r\n"`
+      - Odin: TODO mentions `"PONG localhost :token"` (no explicit CRLF in comment, but `message_format` adds it)
+      - `message_format` proc (message.odin:110-140) produces: `PONG localhost :<trailing>\r\n`
+      - ✅ ALIGNED — `message_format` will produce correct output
+    - **PONG without token format**:
+      - Mock: `"PONG localhost\r\n"`
+      - Odin: TODO mentions `"PONG localhost"` (no colon)
+      - `message_format` omits ` :<trailing>` when `len(message.trailing) == 0` (message.odin:132)
+      - ✅ ALIGNED — Empty trailing parameter → no colon
+    - **Server hostname**:
+      - Mock: `"localhost"` (hardcoded)
+      - Odin: `"localhost"` (hardcoded in TODOs)
+      - ✅ ALIGNED — Both use literal string "localhost"
+  - **Edge Cases Analysis**
+    - **PING with whitespace token**: `PING " "\r\n`
+      - Mock: Would return `"PONG localhost : \r\n"` (preserves whitespace)
+      - Expected behavior: Treat as non-empty token, echo verbatim
+      - ✅ Covered by token echoing contract
+    - **Multiple PINGs in burst**:
+      - Test: Scenario "Multiple PING requests" (feature:14-20)
+      - Each PING processed independently, no state leakage
+      - ✅ Tested explicitly
+    - **PING while unregistered**:
+      - Not tested in Keepalive feature (assumes registered client)
+      - Background step: `And a registered client "alice"` (feature:8)
+      - Contract assumes client is already registered
+      - ⚠️ Note: PING before registration not defined (out of scope)
+    - **PONG token validation**:
+      - Client PONG accepts any token (no validation)
+      - No-op behavior regardless of token content
+      - ✅ Aligned with MVP scope
+  - **Confidence Assessment**
+    - **For S5 (Implementation)**:
+      - Confidence: HIGH (95%)
+      - Skeleton constraint verified ✅
+      - All TODOs are clear and specific
+      - Message format pattern proven in prior features (Connection, Channels, Messaging)
+      - `send_pong_reply` helper follows existing `send_*_reply` pattern
+      - Only risk: Conditional logic for empty vs non-empty token (minor)
+    - **For S6 (Integration)**:
+      - Confidence: HIGH (95%)
+      - Both MockBackend and RealBackend have complete implementations ✅
+      - No gaps in ServerBackend interface ✅
+      - Step definitions handle empty tokens correctly (regex parser)
+      - Multi-client notification NOT required (PONG is point-to-point)
+      - Only risk: Timeout tuning for RealBackend (0.3s may need adjustment)
+  - **Implementation Notes for S5**
+    - **handle_ping logic**:
+      1. Extract token from `message.params[0]` if `len(message.params) > 0`
+      2. Use empty string if no params
+      3. Call `send_pong_reply(client, token)`
+      4. No error cases — PING always succeeds
+    - **send_pong_reply logic**:
+      1. Build Message struct: command = "PONG", params = ["localhost"], trailing = token (if non-empty)
+      2. Format via `message_format`
+      3. Send via `client_send`
+      4. Clean up allocated strings
+    - **handle_pong logic**:
+      - Intentionally empty — no-op
+      - Comment explaining future keepalive tracking use
+    - **String lifetime**:
+      - `message.params[0]` is owned by Message — do NOT clone (transient use)
+      - Token passed to `send_pong_reply` is transient (not stored)
+      - No `strings.clone()` needed for Keepalive (unlike Channels/Messaging)
+  - **S6 Integration Strategy**
+    - **Phase 1**: Unit tests (MockBackend)
+      - All 5 BDD scenarios should pass with MockBackend
+      - Expected: 5/5 pass (no Odin bugs expected)
+    - **Phase 2**: Integration tests (RealBackend)
+      - Run with `--real-server` flag
+      - Expected: 5/5 pass (simple feature, proven patterns)
+    - **Phase 3**: Timeout tuning
+      - If PONG responses miss under load, increase RealBackend timeout
+      - Current: 0.3s (same as PRIVMSG)
+      - May need 0.5s if server processes PING slower than expected
+  - **Hypothesis Evidence**
+    - **H1 — Idiomatic Odin**:
+      - POSITIVE: Skeleton uses explicit procs, no OOP, data-oriented design
+      - POSITIVE: Conditional logic (empty token check) is clear and simple
+      - POSITIVE: String lifetime is straightforward (no cloning needed)
+    - **H2 — Pipeline Trust**:
+      - POSITIVE: S3 skeleton constraint maintained (no implementations)
+      - POSITIVE: S4 caught no violations (clean handoff)
+      - POSITIVE: Contract is clear and testable
+    - **H3 — Logseq Traceability**:
+      - POSITIVE: This log captures all contract details for future reference
+      - Links: [[Stage 3 — Architecture: Keepalive]], [[Stage 4 — Contract: Keepalive]]

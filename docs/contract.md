@@ -1048,3 +1048,202 @@ When implementing Odin procs, ensure compliance with:
 
 **Signed**: Stage 4 Agent (Contract Agreement)
 **Date**: 2026-02-09 (Messaging feature appended)
+
+---
+
+## Keepalive
+
+### PING — Server Keepalive Request
+
+- **Input bytes**: `PING [<token>]\r\n`
+  - Example (with token): `PING 12345\r\n`
+  - Example (empty token): `PING \r\n` or `PING\r\n`
+  - Example (complex token): `PING LAG1234567890\r\n`
+
+- **Behavior**:
+  - Server parses PING command from client
+  - Extracts optional token from message.params[0] (if present)
+  - Responds immediately with PONG reply echoing the token
+  - No validation or state tracking — all PINGs are valid
+  - No error cases — PING always succeeds
+
+- **Output (success — with token)**:
+  - **PONG reply**: `PONG localhost :<token>\r\n`
+  - Example: Client sends `PING 12345\r\n`, server replies `PONG localhost :12345\r\n`
+  - Format: command = `PONG`, params = `[localhost]`, trailing = token
+  - Server hostname is literal "localhost" (not dynamic)
+
+- **Output (success — without token)**:
+  - **PONG reply**: `PONG localhost\r\n`
+  - Example: Client sends `PING\r\n`, server replies `PONG localhost\r\n`
+  - Format: command = `PONG`, params = `[localhost]`, no trailing parameter
+  - No colon before trailing (empty trailing omitted by message_format)
+
+- **State changes**:
+  - None — PING/PONG is stateless in MVP
+  - No keepalive tracking implemented
+
+- **Test ref**:
+  - `features/keepalive.feature`:
+    - Lines 10-12: PING with token → PONG with token
+    - Lines 14-20: Multiple PINGs with different tokens
+    - Lines 22-24: PING with empty token → PONG without colon
+    - Lines 26-28: PING with complex token
+  - `tests/steps/keepalive_steps.py`:
+    - Lines 14-19: client_sends_ping step (uses regex to allow empty tokens)
+    - Calls `server_backend.send_ping(client_name, token)`
+  - `tests/mock_irc_server.py`:
+    - Lines 269-282: process_ping (PONG reply logic)
+    - Line 280: PONG with token format `f"PONG localhost :{token}\r\n"`
+    - Line 282: PONG without token format `f"PONG localhost\r\n"`
+  - `tests/server_backend.py`:
+    - Lines 324-339: MockBackend.send_ping
+    - Lines 611-633: RealBackend.send_ping
+
+- **Skeleton ref**:
+  - `src/handlers.odin`:
+    - Lines 152-156: handle_ping proc (TODO comments)
+    - Lines 575: PING dispatch case in dispatch_command
+  - `src/replies.odin`:
+    - Lines 321-325: send_pong_reply proc (TODO comments)
+  - `src/message.odin`:
+    - Lines 110-140: message_format proc (formats Message → IRC string)
+    - Line 132: Empty trailing parameter omits ` :<trailing>` section
+
+- **Edge cases**:
+  - **PING with whitespace token**: `PING " "\r\n` → `PONG localhost : \r\n` (preserves whitespace)
+  - **Multiple PINGs in sequence**: Each processed independently, no state leakage
+  - **PING before registration**: Not tested (out of scope — assumes registered client)
+  - **Token with special characters**: Any string is valid (no validation)
+
+---
+
+### PONG — Client Keepalive Response (No-op in MVP)
+
+- **Input bytes**: `PONG [<token>]\r\n`
+  - Example: `PONG anything\r\n`
+
+- **Behavior**:
+  - Server parses PONG command from client
+  - Ignores token (no validation or processing)
+  - No response sent to client
+  - No error sent to client
+  - Future use: Could track client responsiveness for timeout detection
+
+- **Output**:
+  - None — complete no-op
+  - No state changes
+  - No responses
+
+- **State changes**:
+  - None — PONG is ignored in MVP
+
+- **Test ref**:
+  - `features/keepalive.feature`:
+    - Lines 30-32: Client sends PONG → no error received
+  - `tests/steps/keepalive_steps.py`:
+    - Lines 22-25: client_sends_pong step
+    - Lines 28-40: client_should_not_receive_error step
+    - Verifies no error codes (4xx, 5xx) returned
+  - `tests/mock_irc_server.py`:
+    - Lines 284-294: process_pong (returns None)
+  - `tests/server_backend.py`:
+    - Lines 341-352: MockBackend.send_pong (returns empty list)
+    - Lines 635-653: RealBackend.send_pong (returns empty list)
+
+- **Skeleton ref**:
+  - `src/handlers.odin`:
+    - Lines 556-559: handle_pong proc (TODO: no-op comment)
+    - Lines 576: PONG dispatch case in dispatch_command
+
+- **Edge cases**:
+  - **Client PONG with any token**: All tokens ignored (no validation)
+  - **Client PONG without token**: Allowed (same as with token — no-op)
+  - **Multiple PONGs**: All ignored independently
+
+---
+
+## Message Format Alignment — Keepalive Feature
+
+### PONG with Token Format
+- **Mock produces**: `f"PONG localhost :{token}\r\n"` (line 280, mock_irc_server.py)
+- **Odin produces**: `message_format(&pong_msg)` where:
+  - `pong_msg.command = "PONG"`
+  - `pong_msg.params = ["localhost"]`
+  - `pong_msg.trailing = token` (if non-empty)
+  - `message_format` produces `PONG localhost :<token>\r\n` (line 110-140, message.odin)
+- **Alignment**: ✅ ALIGNED — Both produce `PONG localhost :<token>\r\n`
+
+### PONG without Token Format
+- **Mock produces**: `f"PONG localhost\r\n"` (line 282, mock_irc_server.py)
+- **Odin produces**: `message_format(&pong_msg)` where:
+  - `pong_msg.command = "PONG"`
+  - `pong_msg.params = ["localhost"]`
+  - `pong_msg.trailing = ""` (empty string)
+  - `message_format` omits ` :<trailing>` when `len(message.trailing) == 0` (line 132, message.odin)
+- **Alignment**: ✅ ALIGNED — Both produce `PONG localhost\r\n` (no colon)
+
+---
+
+## ServerBackend Interface Status — Keepalive Feature
+
+### Current State
+
+- **ServerBackend base class** (server_backend.py, lines 119-141):
+  - Has: `send_ping`, `send_pong`
+  - Status: ✅ COMPLETE — All methods defined
+
+- **MockBackend** (server_backend.py, lines 324-352):
+  - Has: `send_ping` (lines 324-339), `send_pong` (lines 341-352)
+  - Status: ✅ COMPLETE — All keepalive methods implemented
+
+- **RealBackend** (server_backend.py, lines 611-653):
+  - Has: `send_ping` (lines 611-633), `send_pong` (lines 635-653)
+  - Status: ✅ COMPLETE — All keepalive methods implemented
+
+### No Gaps for S6
+- All required backend methods are implemented
+- Integration tests can run immediately with `--real-server` flag
+- No multi-client notification needed (PONG is point-to-point)
+
+---
+
+## Conflict Analysis Summary — Keepalive Feature
+
+All clauses are **aligned** — Python tests and Odin skeleton are compatible:
+
+- **PING command**: Tests expect token echoing with conditional formatting (colon vs no colon). Skeleton provides `handle_ping` with TODOs covering both paths.
+- **PONG command**: Tests expect no-op behavior (no response, no error). Skeleton provides `handle_pong` with no-op TODO.
+- **Message formats**: Tests expect exact byte sequences. Skeleton uses `message_format` (proven in Connection/Channels/Messaging) which handles empty trailing parameters correctly.
+- **Server hostname**: Tests hardcode "localhost", skeleton TODOs mention "localhost" explicitly.
+- **State management**: Tests expect stateless behavior, skeleton has no state tracking in procs.
+
+**No gaps identified**: ServerBackend interface complete for S6 — both MockBackend and RealBackend have full implementations.
+
+No conflicts detected. Contract is ready for Stage 5 (Implementation).
+
+---
+
+## Implementation Checklist (Stage 5) — Keepalive Feature
+
+When implementing Odin procs, ensure compliance with:
+
+- [ ] PING extracts token from message.params[0] (empty string if no params)
+- [ ] PING calls send_pong_reply with token (may be empty string)
+- [ ] send_pong_reply builds Message with command="PONG", params=["localhost"], trailing=token
+- [ ] send_pong_reply formats via message_format (handles empty trailing correctly)
+- [ ] send_pong_reply sends via client_send
+- [ ] PONG with token format is `PONG localhost :<token>\r\n`
+- [ ] PONG without token format is `PONG localhost\r\n` (no colon)
+- [ ] handle_pong is intentionally empty (no-op with comment)
+- [ ] PONG dispatch routes to handle_pong (already done in S3)
+- [ ] No string cloning needed (token is transient, not stored)
+- [ ] No error cases — PING always succeeds
+- [ ] No state changes — PING/PONG is stateless
+
+---
+
+**Contract Status**: ✅ AGREED — Ready for Stage 5 Implementation
+
+**Signed**: Stage 4 Agent (Contract Agreement)
+**Date**: 2026-02-10 (Keepalive feature appended)
