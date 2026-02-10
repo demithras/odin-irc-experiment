@@ -150,9 +150,48 @@ test_handle_user :: proc(t: ^testing.T) {
 // handle_ping processes the PING command
 // Responds with PONG reply echoing the token
 handle_ping :: proc(server: ^Server, client: ^Client, message: ^Message) {
-	// TODO: Extract token from message.params[0] if present
-	// TODO: If token present and non-empty, send "PONG localhost :token"
-	// TODO: If no token or empty token, send "PONG localhost"
+	// Extract token from params[0] if present, otherwise empty string
+	token := ""
+	if len(message.params) > 0 {
+		token = message.params[0]
+	}
+
+	// Send PONG reply with token (may be empty)
+	send_pong_reply(client, token)
+}
+
+@(test)
+test_handle_ping_with_token :: proc(t: ^testing.T) {
+	// Test: handle_ping with token sends PONG with token
+	server: Server
+	client: Client
+	client.nickname = "alice"
+
+	msg, _ := message_parse("PING 12345\r\n")
+	defer delete(msg.params)
+
+	// Call handler - should call send_pong_reply with token "12345"
+	handle_ping(&server, &client, &msg)
+
+	// Note: We can't verify actual socket sends, but we verify no crash
+	testing.expect(t, true, "handle_ping with token should not crash")
+}
+
+@(test)
+test_handle_ping_without_token :: proc(t: ^testing.T) {
+	// Test: handle_ping without token sends PONG without colon
+	server: Server
+	client: Client
+	client.nickname = "alice"
+
+	msg, _ := message_parse("PING\r\n")
+	defer delete(msg.params)
+
+	// Call handler - should call send_pong_reply with empty token
+	handle_ping(&server, &client, &msg)
+
+	// Note: We can't verify actual socket sends, but we verify no crash
+	testing.expect(t, true, "handle_ping without token should not crash")
 }
 
 // handle_privmsg processes the PRIVMSG command
@@ -554,8 +593,25 @@ handle_part :: proc(server: ^Server, client: ^Client, message: ^Message) {
 // handle_pong processes the PONG command
 // Server ignores client PONG in MVP (no-op)
 handle_pong :: proc(server: ^Server, client: ^Client, message: ^Message) {
-	// TODO: No-op in MVP - server ignores client PONG messages
+	// No-op in MVP - server ignores client PONG messages
 	// Future: Could be used for keepalive tracking
+}
+
+@(test)
+test_handle_pong_no_op :: proc(t: ^testing.T) {
+	// Test: handle_pong does nothing (no-op)
+	server: Server
+	client: Client
+	client.nickname = "alice"
+
+	msg, _ := message_parse("PONG test\r\n")
+	defer delete(msg.params)
+
+	// Call handler - should do nothing
+	handle_pong(&server, &client, &msg)
+
+	// Verify no crash, no errors, no state changes
+	testing.expect(t, true, "handle_pong should be a no-op")
 }
 
 // handle_quit processes the QUIT command

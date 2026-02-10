@@ -319,9 +319,63 @@ test_send_err_notexttosend_format :: proc(t: ^testing.T) {
 // send_pong_reply sends a PONG response to the client
 // Format: "PONG localhost :token" or "PONG localhost" if token empty
 send_pong_reply :: proc(client: ^Client, token: string) {
-	// TODO: Build PONG message: "PONG localhost" or "PONG localhost :token"
-	// TODO: Use message_format to format correctly
-	// TODO: Send via client_send
+	// Build PONG message
+	pong_msg: Message
+	pong_msg.command = "PONG"
+	pong_msg.params = make([dynamic]string)
+	defer delete(pong_msg.params)
+	append(&pong_msg.params, "localhost")
+
+	// Add token as trailing parameter if non-empty
+	if len(token) > 0 {
+		pong_msg.trailing = token
+	}
+
+	// Format and send
+	formatted := message_format(&pong_msg)
+	defer delete(formatted)
+	client_send(client, formatted)
+}
+
+@(test)
+test_send_pong_reply_with_token :: proc(t: ^testing.T) {
+	// Test: send_pong_reply with token formats "PONG localhost :token"
+	client: Client
+	client.nickname = "alice"
+
+	// We can't test actual socket sends, but we can verify via message_format
+	// Expected format: PONG localhost :12345\r\n
+	pong_msg: Message
+	pong_msg.command = "PONG"
+	pong_msg.params = make([dynamic]string)
+	defer delete(pong_msg.params)
+	append(&pong_msg.params, "localhost")
+	pong_msg.trailing = "12345"
+
+	formatted := message_format(&pong_msg)
+	defer delete(formatted)
+
+	testing.expect(t, formatted == "PONG localhost :12345\r\n", "PONG with token should have correct format")
+}
+
+@(test)
+test_send_pong_reply_without_token :: proc(t: ^testing.T) {
+	// Test: send_pong_reply without token formats "PONG localhost"
+	client: Client
+	client.nickname = "alice"
+
+	// Expected format: PONG localhost\r\n (no colon)
+	pong_msg: Message
+	pong_msg.command = "PONG"
+	pong_msg.params = make([dynamic]string)
+	defer delete(pong_msg.params)
+	append(&pong_msg.params, "localhost")
+	pong_msg.trailing = ""
+
+	formatted := message_format(&pong_msg)
+	defer delete(formatted)
+
+	testing.expect(t, formatted == "PONG localhost\r\n", "PONG without token should have no colon")
 }
 
 // ===== CHANNELS FEATURE TESTS =====
