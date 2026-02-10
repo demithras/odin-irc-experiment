@@ -126,11 +126,11 @@
     - **Decision**: Eliminate `logs/` directory entirely. All artifacts go to `pages/` in Logseq outline format. Detail logs use naming convention `Log — S<N> <Stage>: <Feature>.md`.
     - **Impact**: Migrated 20 files (7,162 lines) to Logseq format in `pages/`. Updated 8 agent protocol files. Fixed 20+ broken wiki links across journals and summary pages. Deleted `logs/` directory.
     - **Evidence for [[H3 — Logseq Traceability]]**: Traceability requires ALL artifacts in the graph. A two-tier system with half the data outside Logseq undermines the hypothesis. Now 100% of project artifacts are graph-visible.
-  - **Entry 15** — bypassPermissions Not Fully Effective for Subagents #decision/process
-    stage:: 2
+  - **Entry 15** — bypassPermissions Broken: Prompts on Every Stage Agent #decision/process
+    stage:: all (S2-S7)
     date:: 2026-02-10
-    - **Found**: Keepalive S2 agent launched with `mode: "bypassPermissions"` still triggered file write permission prompts for `pages/` files. Human had to approve each edit manually.
-    - **Root cause**: Unknown — `bypassPermissions` was correctly set in `Task()` call, same as mandated in Entry 13. May be a Claude Code platform behavior change or interaction with file paths containing em-dash characters.
-    - **Workaround**: Human selected "Yes, allow all edits during this session (shift+tab)" — subsequent stages should run without prompts for the rest of this session.
-    - **Impact**: Minor friction, did not block completion. S2 completed successfully after approvals.
-    - **Evidence for [[H2 — Pipeline Trust]]**: Even with correct configuration, platform-level permission handling can introduce friction. Workaround available but not ideal for fully autonomous pipeline.
+    - **Found**: ALL Keepalive stage agents (S2-S7) triggered file write permission prompts despite being launched with `mode: "bypassPermissions"`. Human had to approve multiple times per agent, across every stage — not just S2 as initially recorded. Dozens of manual approvals total.
+    - **Root cause**: Unknown — `bypassPermissions` was correctly set in every `Task()` call, same as mandated in Entry 13. The Messaging session (SES-20260209-01) had the same issue (Entry 13), which we believed was fixed by mandating bypassPermissions. It was not fixed — the mode parameter does not prevent permission prompts for file operations in subagents. May be a Claude Code platform limitation where `bypassPermissions` applies to Bash commands but not to Edit/Write tool calls.
+    - **Workaround**: Human selected "Yes, allow all edits during this session (shift+tab)" repeatedly. This session-wide grant persists but must be re-granted each session.
+    - **Impact**: Significant friction — defeats the goal of zero human interaction during pipeline execution. Each approval interrupts agent flow and requires human attention.
+    - **Evidence for [[H2 — Pipeline Trust]]**: Pipeline is trustworthy in terms of correctness (zero bugs), but not yet autonomous due to platform-level permission friction. `bypassPermissions` mode does not deliver on its promise for file write operations. This is a Claude Code platform constraint, not a pipeline design issue.
