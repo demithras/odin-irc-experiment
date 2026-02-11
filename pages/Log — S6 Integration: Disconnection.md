@@ -336,3 +336,93 @@
       - Server must detect when `net.recv()` returns 0 or ECONNRESET
       - Server must call `handle_quit()` with automatic reason like "Connection reset by peer"
       - This is a server event loop issue, not a QUIT handler issue
+  - **TEST INFRASTRUCTURE FIX** #integration/fix
+    - **Context**: User verified manually that server IS correct — sends QUIT after ~1 second when client drops
+    - **Root Cause**: Test infrastructure issue in `RealBackend.simulate_disconnect()`
+    - **Problem**: `socket.close()` alone doesn't send TCP FIN packet immediately
+      - Server's `recv_tcp()` remains blocked waiting for data
+      - Server never detects the drop because no FIN packet arrives
+    - **Solution**: Add `socket.shutdown(SHUT_RDWR)` before `socket.close()`
+      - `shutdown()` sends TCP FIN packet to notify server
+      - Server's blocked `recv_tcp()` returns 0 immediately (standard TCP behavior)
+      - Server's `handle_client_disconnect()` is called as expected
+    - **Additional Fix**: Poll other clients with retries (5 attempts, 0.5s each)
+      - Gives server time to detect disconnect and broadcast QUIT
+      - Previous single read with short timeout missed the broadcast
+    - **File Modified**: `tests/server_backend.py` lines 809-837
+    - **Scenario 6 FINAL RUN**: `Abnormal disconnection detected` #integration/scenario
+      - **Status**: PASS (was FAIL)
+      - **Fixed**: Proper socket shutdown sequence triggers server detection
+    - **Full Disconnection Test Final Run**:
+      ```
+      ============================= test session starts ==============================
+      platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+      cachedir: .pytest_cache
+      rootdir: /Users/d_surchis/work/mad/irc
+      configfile: pytest.ini
+      plugins: timeout-2.4.0, bdd-8.1.0
+      collecting ... collected 13 items
+
+      tests/steps/disconnection_steps.py::test_user_quits_with_custom_message PASSED [  7%]
+      tests/steps/disconnection_steps.py::test_user_quits_without_message PASSED [ 15%]
+      tests/steps/disconnection_steps.py::test_quit_broadcasts_to_all_joined_channels PASSED [ 23%]
+      tests/steps/disconnection_steps.py::test_channel_is_destroyed_when_last_user_quits PASSED [ 30%]
+      tests/steps/disconnection_steps.py::test_quit_before_registration PASSED [ 38%]
+      tests/steps/disconnection_steps.py::test_abnormal_disconnection_detected PASSED [ 46%]
+      tests/steps/disconnection_steps.py::test_user_creates_and_joins_a_new_channel PASSED [ 53%]
+      tests/steps/disconnection_steps.py::test_second_user_joins_existing_channel PASSED [ 61%]
+      tests/steps/disconnection_steps.py::test_user_joins_multiple_channels PASSED [ 69%]
+      tests/steps/disconnection_steps.py::test_user_leaves_a_channel PASSED [ 76%]
+      tests/steps/disconnection_steps.py::test_invalid_channel_name PASSED [ 84%]
+      tests/steps/disconnection_steps.py::test_part_from_nonexistent_channel PASSED [ 92%]
+      tests/steps/disconnection_steps.py::test_part_from_channel_user_is_not_in PASSED [100%]
+
+      ======================== 13 passed in 21.31s ==============================
+      ```
+    - **Full Regression Test Final Run**:
+      ```
+      ============================= test session starts ==============================
+      platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+      cachedir: .pytest_cache
+      rootdir: /Users/d_surchis/work/mad/irc
+      configfile: pytest.ini
+      plugins: timeout-2.4.0, bdd-8.1.0
+      collecting ... collected 62 items
+
+      tests/steps/channels_steps.py::test_user_creates_and_joins_a_new_channel PASSED [  1%]
+      tests/steps/channels_steps.py::test_second_user_joins_existing_channel PASSED [  3%]
+      tests/steps/channels_steps.py::test_user_joins_multiple_channels PASSED [  4%]
+      tests/steps/channels_steps.py::test_user_leaves_a_channel PASSED [  6%]
+      tests/steps/channels_steps.py::test_invalid_channel_name PASSED [  8%]
+      tests/steps/channels_steps.py::test_part_from_nonexistent_channel PASSED [  9%]
+      tests/steps/channels_steps.py::test_part_from_channel_user_is_not_in PASSED [ 11%]
+      tests/steps/connection_steps.py::test_successful_registration_with_nick_then_user PASSED [ 12%]
+      tests/steps/connection_steps.py::test_successful_registration_with_user_then_nick PASSED [ 14%]
+      tests/steps/connection_steps.py::test_nickname_already_in_use PASSED [ 16%]
+      tests/steps/connection_steps.py::test_invalid_nickname_format PASSED [ 17%]
+      tests/steps/connection_steps.py::test_missing_nickname PASSED [ 19%]
+      tests/steps/connection_steps.py::test_duplicate_user_command_rejected PASSED [ 20%]
+      tests/steps/connection_steps.py::test_missing_user_parameters PASSED [ 22%]
+      tests/steps/disconnection_steps.py::test_user_quits_with_custom_message PASSED [ 24%]
+      tests/steps/disconnection_steps.py::test_user_quits_without_message PASSED [ 25%]
+      tests/steps/disconnection_steps.py::test_quit_broadcasts_to_all_joined_channels PASSED [ 27%]
+      tests/steps/disconnection_steps.py::test_channel_is_destroyed_when_last_user_quits PASSED [ 29%]
+      tests/steps/disconnection_steps.py::test_quit_before_registration PASSED [ 30%]
+      tests/steps/disconnection_steps.py::test_abnormal_disconnection_detected PASSED [ 32%]
+      [... 7 channels scenarios ...]
+      tests/steps/keepalive_steps.py::test_client_sends_ping_and_receives_pong PASSED [ 45%]
+      tests/steps/keepalive_steps.py::test_multiple_ping_requests PASSED [ 46%]
+      tests/steps/keepalive_steps.py::test_ping_with_empty_token PASSED [ 48%]
+      tests/steps/keepalive_steps.py::test_ping_with_complex_token PASSED [ 50%]
+      tests/steps/keepalive_steps.py::test_client_sends_pong_noop_in_mvp PASSED [ 51%]
+      [... messaging scenarios ...]
+
+      ======================== 62 passed in 56.31s ==============================
+      ```
+    - **Final Regression Summary**:
+      - Connection: 7/7 PASS
+      - Channels: 7/7 PASS
+      - Messaging: 8/8 PASS
+      - Keepalive: 5/5 PASS
+      - Disconnection: 6/6 PASS
+      - **Total: 62/62 PASS — ALL GREEN**

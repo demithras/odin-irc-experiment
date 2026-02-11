@@ -818,17 +818,27 @@ class RealBackend(ServerBackend):
         # Close the socket without sending QUIT
         client = self.clients[client_name]
         if client.socket:
+            # Use shutdown() to send FIN packet before close()
+            # This ensures the server's recv() returns immediately
+            import socket
+            try:
+                client.socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # Socket might already be closed
             client.socket.close()
             client.socket = None
 
-        time.sleep(0.15)
-
-        # Read QUIT broadcasts for other clients
-        for other_name, other_client in self.clients.items():
-            if other_name != client_name:
-                other_responses = self._read_responses(other_client, max_messages=1, timeout=0.3)
-                for msg in other_responses:
-                    other_client.messages.append(msg)
+        # The server should detect the dropped connection immediately when recv_tcp() returns 0.
+        # However, we need to poll other clients for the QUIT broadcast with retries
+        # because the broadcast might not arrive instantly.
+        max_attempts = 5
+        for attempt in range(max_attempts):
+            time.sleep(0.5)  # Wait between polls
+            for other_name, other_client in self.clients.items():
+                if other_name != client_name:
+                    other_responses = self._read_responses(other_client, max_messages=1, timeout=0.5)
+                    for msg in other_responses:
+                        other_client.messages.append(msg)
 
         # Remove client from local channel tracking
         if client_name in self._client_channels:
