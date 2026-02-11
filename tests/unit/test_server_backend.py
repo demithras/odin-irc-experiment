@@ -3,6 +3,75 @@ import pytest
 from tests.server_backend import MockBackend
 
 
+class TestDisconnectionBackend:
+    """Test suite for disconnection via MockBackend."""
+
+    def test_mock_backend_send_quit(self):
+        """Test MockBackend.send_quit delegates to process_quit."""
+        backend = MockBackend()
+        alice = backend.setup_registered_client("alice")
+        bob = backend.setup_registered_client("bob")
+
+        # Both join a channel
+        backend.send_join("alice", "#test")
+        backend.send_join("bob", "#test")
+
+        # Alice quits
+        backend.send_quit("alice", "Leaving")
+
+        # Alice should have ERROR in messages
+        assert any("ERROR" in m for m in alice.messages)
+
+        # Bob should have QUIT broadcast in messages
+        assert any(":alice!alice@localhost QUIT" in m for m in bob.messages)
+
+    def test_mock_backend_simulate_disconnect(self):
+        """Test MockBackend.simulate_disconnect for abnormal disconnection."""
+        backend = MockBackend()
+        alice = backend.setup_registered_client("alice")
+        bob = backend.setup_registered_client("bob")
+
+        # Both join a channel
+        backend.send_join("alice", "#test")
+        backend.send_join("bob", "#test")
+
+        # Alice's connection drops
+        backend.simulate_disconnect("alice")
+
+        # Bob should have QUIT broadcast with "Connection" in reason
+        quit_msgs = [m for m in bob.messages if ":alice!alice@localhost QUIT" in m]
+        assert len(quit_msgs) == 1
+        assert "Connection" in quit_msgs[0]
+
+    def test_mock_backend_is_connection_closed(self):
+        """Test MockBackend.is_connection_closed checks connection state."""
+        backend = MockBackend()
+        backend.setup_registered_client("alice")
+
+        # Initially not closed
+        assert not backend.is_connection_closed("alice")
+
+        # After QUIT, should be closed
+        backend.send_quit("alice", "Goodbye")
+        assert backend.is_connection_closed("alice")
+
+    def test_mock_backend_channel_exists(self):
+        """Test MockBackend.channel_exists checks channel existence."""
+        backend = MockBackend()
+        backend.setup_registered_client("alice")
+
+        # Channel doesn't exist initially
+        assert not backend.channel_exists("#test")
+
+        # After JOIN, should exist
+        backend.send_join("alice", "#test")
+        assert backend.channel_exists("#test")
+
+        # After QUIT (last user), should not exist
+        backend.send_quit("alice", "Leaving")
+        assert not backend.channel_exists("#test")
+
+
 def test_mock_backend_instantiation():
     """Test that MockBackend can be instantiated."""
     backend = MockBackend()

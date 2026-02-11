@@ -359,3 +359,94 @@ class MockIRCServer:
             "sender_responses": None,
             "member_responses": member_responses
         }
+
+    def process_quit(self, client_name, reason=None):
+        """Process QUIT command for a client.
+
+        Args:
+            client_name: Client identifier
+            reason: Optional quit reason
+
+        Returns:
+            dict with 'quitter_responses', 'member_responses', and 'connection_closed' keys
+            quitter_responses: ERROR message for the quitting client
+            member_responses: Dict of {client_name: [responses]} for other users
+            connection_closed: bool indicating connection should be closed
+        """
+        # Use default reason if not provided
+        quit_reason = reason if reason else "Client Quit"
+
+        # Build ERROR message for quitter
+        error_msg = f"ERROR :Closing Link: localhost ({quit_reason})\r\n"
+
+        # Check if client is registered
+        client_info = self.clients.get(client_name)
+        if not client_info or not client_info["registered"]:
+            # Unregistered client — just send ERROR, no broadcast
+            # Mark connection as closed
+            if client_info:
+                self.clients[client_name]["connection_closed"] = True
+            return {
+                "quitter_responses": [error_msg],
+                "member_responses": {},
+                "connection_closed": True
+            }
+
+        nick = client_info["nick"]
+
+        # Build QUIT broadcast for peers
+        quit_msg = f":{nick}!{nick}@localhost QUIT :{quit_reason}\r\n"
+
+        # Collect all peers who should receive QUIT (users in same channels)
+        peers = set()
+        for channel_name, members in self.channels.items():
+            if client_name in members:
+                # Add all members of this channel except quitter
+                peers.update(members - {client_name})
+
+        # Build member responses
+        member_responses = {}
+        for peer_name in peers:
+            member_responses[peer_name] = [quit_msg]
+
+        # Remove client from all channels
+        for channel_name in list(self.channels.keys()):
+            if client_name in self.channels[channel_name]:
+                self.channels[channel_name].remove(client_name)
+                # Remove empty channels
+                if not self.channels[channel_name]:
+                    del self.channels[channel_name]
+
+        # Mark connection as closed (but don't delete client yet)
+        self.clients[client_name]["connection_closed"] = True
+
+        return {
+            "quitter_responses": [error_msg],
+            "member_responses": member_responses,
+            "connection_closed": True
+        }
+
+    def simulate_connection_drop(self, client_name):
+        """Simulate abnormal disconnection for a client.
+
+        Args:
+            client_name: Client identifier
+
+        Returns:
+            dict with 'quitter_responses', 'member_responses', and 'connection_closed' keys
+            quitter_responses: None (client is gone)
+            member_responses: Dict of {client_name: [responses]} for other users
+            connection_closed: bool indicating connection should be closed
+        """
+        # Use default reason for connection drop
+        reason = "Connection closed"
+
+        # Process as QUIT but without sending ERROR to the dropped client
+        result = self.process_quit(client_name, reason)
+
+        # Override quitter_responses to None (client is gone)
+        return {
+            "quitter_responses": None,
+            "member_responses": result["member_responses"],
+            "connection_closed": True
+        }

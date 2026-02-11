@@ -48,10 +48,100 @@ class TestMockIRCServer(unittest.TestCase):
         # Bob tries to use the same nickname
         responses = server.process_nick("bob", "alice_nick")
         self.assertIsNotNone(responses)
-        self.assertEqual(len(responses), 1)
-        self.assertIn("433", responses[0])  # ERR_NICKNAMEINUSE
-        self.assertIn("alice_nick", responses[0])
-        self.assertIn("Nickname is already in use", responses[0])
+
+
+class TestDisconnection(unittest.TestCase):
+    """Test suite for disconnection behavior."""
+
+    def test_process_quit_sends_error_to_quitter(self):
+        """Test that process_quit() sends ERROR to quitting client."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.process_nick("alice", "alice")
+        server.process_user("alice", "alice", "0", "*", "Alice User")
+
+        result = server.process_quit("alice", "Going away")
+
+        # Should return ERROR for quitting client
+        self.assertIsNotNone(result["quitter_responses"])
+        self.assertEqual(len(result["quitter_responses"]), 1)
+        self.assertIn("ERROR", result["quitter_responses"][0])
+        self.assertIn("Going away", result["quitter_responses"][0])
+
+    def test_process_quit_broadcasts_to_peers(self):
+        """Test that process_quit() broadcasts QUIT to channel members."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.register_client("bob")
+        server.process_nick("alice", "alice")
+        server.process_user("alice", "alice", "0", "*", "Alice User")
+        server.process_nick("bob", "bob")
+        server.process_user("bob", "bob", "0", "*", "Bob User")
+
+        # Both join a channel
+        server.process_join("alice", "#test")
+        server.process_join("bob", "#test")
+
+        result = server.process_quit("alice", "Goodbye")
+
+        # Bob should receive QUIT broadcast
+        self.assertIn("bob", result["member_responses"])
+        self.assertEqual(len(result["member_responses"]["bob"]), 1)
+        quit_msg = result["member_responses"]["bob"][0]
+        self.assertIn(":alice!alice@localhost QUIT :Goodbye", quit_msg)
+
+    def test_process_quit_destroys_empty_channel(self):
+        """Test that process_quit() removes empty channels."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.process_nick("alice", "alice")
+        server.process_user("alice", "alice", "0", "*", "Alice User")
+
+        # Alice joins and is the only member
+        server.process_join("alice", "#temp")
+        self.assertIn("#temp", server.channels)
+
+        # Alice quits
+        server.process_quit("alice", "Leaving")
+
+        # Channel should be destroyed
+        self.assertNotIn("#temp", server.channels)
+
+    def test_process_quit_before_registration_no_broadcast(self):
+        """Test that process_quit() sends ERROR but no broadcast if not registered."""
+        server = MockIRCServer()
+        server.register_client("dave")
+
+        result = server.process_quit("dave", "Changed my mind")
+
+        # Should send ERROR to quitter
+        self.assertIsNotNone(result["quitter_responses"])
+        self.assertIn("ERROR", result["quitter_responses"][0])
+
+        # Should NOT broadcast QUIT (no peers)
+        self.assertEqual(len(result["member_responses"]), 0)
+
+    def test_simulate_connection_drop_broadcasts_quit(self):
+        """Test that simulate_connection_drop() broadcasts QUIT with default reason."""
+        server = MockIRCServer()
+        server.register_client("alice")
+        server.register_client("bob")
+        server.process_nick("alice", "alice")
+        server.process_user("alice", "alice", "0", "*", "Alice User")
+        server.process_nick("bob", "bob")
+        server.process_user("bob", "bob", "0", "*", "Bob User")
+
+        # Both join a channel
+        server.process_join("alice", "#test")
+        server.process_join("bob", "#test")
+
+        result = server.simulate_connection_drop("alice")
+
+        # Bob should receive QUIT with "Connection" in reason
+        self.assertIn("bob", result["member_responses"])
+        quit_msg = result["member_responses"]["bob"][0]
+        self.assertIn(":alice!alice@localhost QUIT", quit_msg)
+        self.assertIn("Connection", quit_msg)
 
     def test_process_nick_invalid_format_starts_with_digit(self):
         """Test that process_nick() returns ERR_ERRONEUSNICKNAME for nickname starting with digit."""

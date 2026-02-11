@@ -140,6 +140,51 @@ class ServerBackend:
         """
         raise NotImplementedError
 
+    def send_quit(self, client_name, reason=None):
+        """Send QUIT command for a client.
+
+        Args:
+            client_name: Client identifier
+            reason: Optional quit reason
+
+        Returns:
+            List of response strings (ERROR message)
+        """
+        raise NotImplementedError
+
+    def simulate_disconnect(self, client_name):
+        """Simulate abnormal disconnection for a client.
+
+        Args:
+            client_name: Client identifier
+
+        Returns:
+            None (no response to dropped client)
+        """
+        raise NotImplementedError
+
+    def is_connection_closed(self, client_name):
+        """Check if connection is closed for a client.
+
+        Args:
+            client_name: Client identifier
+
+        Returns:
+            bool: True if connection is closed
+        """
+        raise NotImplementedError
+
+    def channel_exists(self, channel_name):
+        """Check if a channel exists.
+
+        Args:
+            channel_name: Channel name
+
+        Returns:
+            bool: True if channel exists
+        """
+        raise NotImplementedError
+
 
 class MockBackend(ServerBackend):
     """Uses MockIRCServer — fast, no network."""
@@ -350,6 +395,70 @@ class MockBackend(ServerBackend):
         """
         responses = self.mock_server.process_pong(client_name, token)
         return responses if responses else []
+
+    def send_quit(self, client_name, reason=None):
+        """Send QUIT command for a client.
+
+        Args:
+            client_name: Client identifier
+            reason: Optional quit reason
+
+        Returns:
+            List of response strings (ERROR message)
+        """
+        result = self.mock_server.process_quit(client_name, reason)
+
+        # Feed quitter's ERROR response
+        if result["quitter_responses"]:
+            quitter_client = self.clients[client_name]
+            quitter_client.feed_responses(result["quitter_responses"])
+
+        # Feed QUIT broadcast to peers
+        for member_name, responses in result["member_responses"].items():
+            if member_name in self.clients:
+                self.clients[member_name].feed_responses(responses)
+
+        return result["quitter_responses"] if result["quitter_responses"] else []
+
+    def simulate_disconnect(self, client_name):
+        """Simulate abnormal disconnection for a client.
+
+        Args:
+            client_name: Client identifier
+
+        Returns:
+            None (no response to dropped client)
+        """
+        result = self.mock_server.simulate_connection_drop(client_name)
+
+        # Feed QUIT broadcast to peers (no response to dropped client)
+        for member_name, responses in result["member_responses"].items():
+            if member_name in self.clients:
+                self.clients[member_name].feed_responses(responses)
+
+        return None
+
+    def is_connection_closed(self, client_name):
+        """Check if connection is closed for a client.
+
+        Args:
+            client_name: Client identifier
+
+        Returns:
+            bool: True if connection is closed
+        """
+        return self.mock_server.clients[client_name].get("connection_closed", False)
+
+    def channel_exists(self, channel_name):
+        """Check if a channel exists.
+
+        Args:
+            channel_name: Channel name
+
+        Returns:
+            bool: True if channel exists
+        """
+        return channel_name in self.mock_server.channels
 
 
 class RealBackend(ServerBackend):
@@ -651,3 +760,106 @@ class RealBackend(ServerBackend):
 
         # No response expected (no-op)
         return []
+
+    def send_quit(self, client_name, reason=None):
+        """Send QUIT command for a client.
+
+        Args:
+            client_name: Client identifier
+            reason: Optional quit reason
+
+        Returns:
+            List of response strings (ERROR message)
+        """
+        client = self.clients[client_name]
+        if reason:
+            client.send_raw(f"QUIT :{reason}")
+        else:
+            client.send_raw("QUIT")
+        time.sleep(0.15)
+
+        # Read ERROR response for quitter
+        responses = self._read_responses(client, max_messages=1, timeout=0.3)
+        for msg in responses:
+            client.messages.append(msg)
+
+        # Read QUIT broadcasts for other clients
+        for other_name, other_client in self.clients.items():
+            if other_name != client_name:
+                other_responses = self._read_responses(other_client, max_messages=1, timeout=0.3)
+                for msg in other_responses:
+                    other_client.messages.append(msg)
+
+        # Remove client from local channel tracking
+        if client_name in self._client_channels:
+            channels_to_check = list(self._client_channels[client_name])
+            del self._client_channels[client_name]
+
+            # Check if any channels are now empty
+            for channel in channels_to_check:
+                has_members = any(
+                    channel in client_set
+                    for client_set in self._client_channels.values()
+                )
+                # Note: We can't actually delete the channel on the server
+                # This is just local tracking
+
+        return responses
+
+    def simulate_disconnect(self, client_name):
+        """Simulate abnormal disconnection for a client.
+
+        Args:
+            client_name: Client identifier
+
+        Returns:
+            None (no response to dropped client)
+        """
+        # Close the socket without sending QUIT
+        client = self.clients[client_name]
+        if client.socket:
+            client.socket.close()
+            client.socket = None
+
+        time.sleep(0.15)
+
+        # Read QUIT broadcasts for other clients
+        for other_name, other_client in self.clients.items():
+            if other_name != client_name:
+                other_responses = self._read_responses(other_client, max_messages=1, timeout=0.3)
+                for msg in other_responses:
+                    other_client.messages.append(msg)
+
+        # Remove client from local channel tracking
+        if client_name in self._client_channels:
+            del self._client_channels[client_name]
+
+        return None
+
+    def is_connection_closed(self, client_name):
+        """Check if connection is closed for a client.
+
+        Args:
+            client_name: Client identifier
+
+        Returns:
+            bool: True if connection is closed
+        """
+        client = self.clients[client_name]
+        return client.socket is None or client.socket.fileno() == -1
+
+    def channel_exists(self, channel_name):
+        """Check if a channel exists.
+
+        Args:
+            channel_name: Channel name
+
+        Returns:
+            bool: True if channel exists
+        """
+        # For RealBackend, we can't directly query server state
+        # We track locally based on JOIN/PART/QUIT events
+        return any(
+            channel_name in client_channels
+            for client_channels in self._client_channels.values()
+        )

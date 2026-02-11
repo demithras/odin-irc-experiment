@@ -1,0 +1,51 @@
+- **Agent Context Audit — Disconnection** #audit #context #session/SES-20260211-01
+  type:: audit
+  feature:: [[Disconnection]]
+  session:: [[SES-20260211-01]]
+  purpose:: Track what context each stage agent receives vs. what it actually needs
+  - **S2 — Keyword TDD**
+    - **Prompt includes**: (to be filled during delegation)
+    - **Agent protocol size**: 192 lines
+    - **Files referenced in prompt**: (to be filled)
+    - **Files agent actually read**: (to be filled from agent log)
+    - **Files agent wrote**: (to be filled)
+    - **Observation**: (to be filled after completion)
+  - **S3 — Architecture**
+    - **Prompt includes**: (to be filled)
+    - **Agent protocol size**: 92 lines
+    - **Files referenced in prompt**: (to be filled)
+    - **Files agent actually read**: (to be filled)
+    - **Files agent wrote**: (to be filled)
+    - **Observation**: (to be filled)
+  - **S4 — Contract**
+    - **Prompt includes**: (to be filled)
+    - **Agent protocol size**: 109 lines
+    - **Files referenced in prompt**: (to be filled)
+    - **Files agent actually read**: (to be filled)
+    - **Files agent wrote**: (to be filled)
+    - **Observation**: (to be filled)
+  - **S5 — Implementation**
+    - **Prompt includes**: (to be filled)
+    - **Agent protocol size**: 134 lines
+    - **Files referenced in prompt**: (to be filled)
+    - **Files agent actually read**: (to be filled)
+    - **Files agent wrote**: (to be filled)
+    - **Observation**: (to be filled)
+  - **S6 — Integration**
+    - **Prompt includes**: (to be filled)
+    - **Agent protocol size**: 97 lines
+    - **Files referenced in prompt**: (to be filled)
+    - **Files agent actually read**: (to be filled)
+    - **Files agent wrote**: (to be filled)
+    - **Observation**: (to be filled)
+  - **S7 — Retro**
+    - **Prompt includes**: (to be filled)
+    - **Agent protocol size**: 101 lines
+    - **Files referenced in prompt**: (to be filled)
+    - **Files agent actually read**: (to be filled)
+    - **Files agent wrote**: (to be filled)
+    - **Observation**: (to be filled)
+  - **Summary** (to be filled at session end)
+    - **Pattern**: (what context is universally needed vs. stage-specific)
+    - **Waste**: (what was included but never used)
+    - **Recommendation**: (minimal context profile per agent)
