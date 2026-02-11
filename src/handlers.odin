@@ -579,14 +579,16 @@ handle_part :: proc(server: ^Server, client: ^Client, message: ^Message) {
 	// Destroy channel if empty
 	if channel_empty {
 		channel_destroy(channel)
-		// Free the cloned map key before removing
+		// C1: Find key, remove from map, THEN free (avoid read-after-free)
+		key_to_free: string
 		for key, ch in server.channels {
 			if ch == channel {
-				delete(key)
+				key_to_free = key
 				break
 			}
 		}
-		delete_key(&server.channels, channel_name)
+		delete_key(&server.channels, key_to_free)
+		delete(key_to_free)
 	}
 }
 
@@ -633,7 +635,12 @@ handle_quit :: proc(server: ^Server, client: ^Client, message: ^Message) {
 	// Now remove client from all channels and clean up
 	sync.mutex_lock(&server.clients_mutex)
 	channels := server_remove_client_from_channels(server, client)
-	defer delete(channels)
+	defer {
+		for name in channels {
+			delete(name)
+		}
+		delete(channels)
+	}
 	sync.mutex_unlock(&server.clients_mutex)
 
 	// Note: Actual connection close happens in server_handle_client read loop
@@ -777,7 +784,12 @@ handle_client_disconnect :: proc(server: ^Server, client: ^Client) {
 	// Now remove client from all channels and clean up
 	sync.mutex_lock(&server.clients_mutex)
 	channels := server_remove_client_from_channels(server, client)
-	defer delete(channels)
+	defer {
+		for name in channels {
+			delete(name)
+		}
+		delete(channels)
+	}
 	sync.mutex_unlock(&server.clients_mutex)
 
 	// Do NOT send ERROR (connection already dropped)

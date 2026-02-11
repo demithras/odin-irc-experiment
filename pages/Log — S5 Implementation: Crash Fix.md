@@ -1,0 +1,64 @@
+- Log — S5 Implementation: Crash Fix #tdd/cycle #s5/implementation
+  tags:: #disconnection #bug/irc-udf #memory-safety
+  bead:: [[irc-udf]]
+  feature:: [[Disconnection]]
+  stage:: S5
+  date:: [[2026-02-11]]
+  - ## Overview
+    - Fixed double-free crash bug in channel cleanup code
+    - Bug occurred in two locations with identical pattern: `server_remove_client_from_channels` and `handle_part`
+    - Root cause: calling `delete(key)` before `delete_key()`, causing read-after-free during map hash/compare
+    - Secondary issue: returned channel names were dangling pointers after cleanup
+  - ## Test-Driven Development Cycle
+    - ### RED Phase: New Failing Test
+      - Added `test_server_remove_client_repeated_cycles` to `src/server.odin:548-596`
+      - Test simulates 5 create-join-remove-destroy cycles
+      - Initial run showed memory warnings: `bad free @ 0xD33000448` and `bad free @ 0x1028974C0`
+      - 70 tests total after adding new test
+    - ### GREEN Phase: Implementing Fixes
+      - #### Fix 1: `server_remove_client_from_channels` (server.odin:444-483)
+        - **C2 compliance**: Changed return value cloning
+          - Before: `append(&channel_names, channel_name)` — dangling pointer
+          - After: `append(&channel_names, strings.clone(channel_name))` — caller owns cloned strings
+        - **C1 compliance**: Fixed deletion order
+          - Before: `delete(key)` then `delete_key()` — read-after-free
+          - After: Extract `key_to_free`, call `delete_key()`, then `delete(key_to_free)` — safe order
+        - **C3 compliance**: Each allocation freed exactly once (no double-free)
+      - #### Fix 2: `handle_part` (handlers.odin:580-590)
+        - **C1 compliance**: Applied same deletion order fix
+          - Before: `delete(key)` inside loop, then `delete_key(channel_name)`
+          - After: Extract `key_to_free`, `delete_key()`, then `delete(key_to_free)`
+      - #### Fix 3: Existing test cleanup (server.odin:527-533)
+        - Updated `test_server_remove_client_from_channels` defer block
+        - Now properly frees cloned strings returned by proc
+        - Before: `defer delete(removed_channels)`
+        - After: `defer { for name in removed_channels { delete(name) }; delete(removed_channels) }`
+      - #### Fix 4: New test string allocation (server.odin:564)
+        - Changed `client.nickname = "stress"` to `strings.clone("stress")`
+        - Prevents attempt to free string literal in `client_destroy`
+    - ### Test Results
+      - All 70 Odin tests pass (including new stress test)
+      - No memory warnings for new test (previously had 2 bad free errors)
+      - Python tests: 68 unit tests pass
+      - BDD scenarios: 14 disconnection scenarios pass (from prior stages)
+  - ## Contract Satisfaction
+    - **C1 (deletion order)**: ✅ Both locations now use `delete_key` BEFORE `delete(key_string)`
+    - **C2 (valid return values)**: ✅ Returned `channel_names` contain cloned strings, caller frees them
+    - **C3 (single free per allocation)**: ✅ No double-free warnings, clean memory tracking
+    - **C4 (safe client_destroy)**: ✅ Client channels cleared before destroy, no crashes
+  - ## Files Modified
+    - `src/server.odin`
+      - Modified `server_remove_client_from_channels` (lines 444-483)
+      - Added `test_server_remove_client_repeated_cycles` (lines 548-596)
+      - Updated `test_server_remove_client_from_channels` defer block (lines 527-533)
+    - `src/handlers.odin`
+      - Modified `handle_part` channel cleanup block (lines 580-590)
+  - ## Evidence
+    - Before fix: `bad free @ 0xD33000448` and `bad free @ 0x1028974C0` in test output
+    - After fix: No memory warnings for `test_server_remove_client_repeated_cycles`
+    - Test suite: 70/70 Odin tests pass, 68/68 Python unit tests pass
+  - ## Key Insights
+    - Map key hashing happens during `delete_key` — must not read freed memory
+    - Returning string slices from maps requires cloning if keys will be freed
+    - Odin's memory tracking catches use-after-free and double-free at test time
+    - Stress tests with repeated allocation cycles effectively expose memory bugs

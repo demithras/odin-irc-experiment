@@ -442,13 +442,13 @@ test_server_broadcast_to_channel_with_exclude :: proc(t: ^testing.T) {
 // Returns list of channels the client was in (for QUIT broadcast)
 // Caller must delete returned array
 server_remove_client_from_channels :: proc(server: ^Server, client: ^Client) -> [dynamic]string {
-	// Collect channel names for return
+	// Collect channel names for return (clone so they survive key cleanup)
 	channel_names := make([dynamic]string)
 
 	// Iterate over all channels client is in
 	for channel_name in client.channels {
-		// Add to return list
-		append(&channel_names, channel_name)
+		// Clone for return array (C2: caller owns these strings)
+		append(&channel_names, strings.clone(channel_name))
 
 		// Look up channel in server
 		channel, exists := server.channels[channel_name]
@@ -462,14 +462,16 @@ server_remove_client_from_channels :: proc(server: ^Server, client: ^Client) -> 
 		// Destroy channel if empty
 		if channel_empty {
 			channel_destroy(channel)
-			// Free the cloned map key before removing
+			// C1: Find the key, remove from map, THEN free
+			key_to_free: string
 			for key, ch in server.channels {
 				if ch == channel {
-					delete(key)
+					key_to_free = key
 					break
 				}
 			}
-			delete_key(&server.channels, channel_name)
+			delete_key(&server.channels, key_to_free)
+			delete(key_to_free)
 		}
 	}
 
@@ -523,7 +525,12 @@ test_server_remove_client_from_channels :: proc(t: ^testing.T) {
 
 	// Remove alice from all channels
 	removed_channels := server_remove_client_from_channels(&server, &client)
-	defer delete(removed_channels)
+	defer {
+		for name in removed_channels {
+			delete(name)
+		}
+		delete(removed_channels)
+	}
 
 	// Verify client removed from all channels
 	testing.expect(t, len(client.channels) == 0, "Client.channels should be cleared")
@@ -536,6 +543,57 @@ test_server_remove_client_from_channels :: proc(t: ^testing.T) {
 	testing.expect(t, "#test2" in server.channels, "Non-empty channel #test2 should exist")
 	testing.expect(t, !channel_is_member(ch2, &client), "Alice should not be in #test2")
 	testing.expect(t, channel_is_member(ch2, &bob), "Bob should still be in #test2")
+}
+
+@(test)
+test_server_remove_client_repeated_cycles :: proc(t: ^testing.T) {
+	// Test: repeated create-join-remove cycles don't corrupt memory (Bug: irc-udf)
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer {
+		for key, ch in server.channels {
+			channel_destroy(ch)
+			delete(key)
+		}
+		delete(server.channels)
+	}
+
+	// Run 5 cycles of: create client, create channel, join, remove, destroy
+	for i := 0; i < 5; i += 1 {
+		client := new(Client)
+		client.nickname = strings.clone("stress")
+		client.channels = make(map[string]bool)
+
+		// Create channel and add client
+		ch := channel_create("#stress")
+		server.channels[strings.clone("#stress")] = ch
+		channel_add_member(ch, client)
+		client.channels[strings.clone("#stress")] = true
+
+		// Remove client from all channels
+		removed := server_remove_client_from_channels(&server, client)
+
+		// Verify returned strings are valid (C2: not dangling)
+		testing.expect(t, len(removed) == 1, "Should return 1 channel name")
+		if len(removed) > 0 {
+			testing.expect(t, removed[0] == "#stress", "Returned name should match")
+		}
+
+		// Free returned cloned strings and array (C2: caller frees)
+		for name in removed {
+			delete(name)
+		}
+		delete(removed)
+
+		// Verify cleanup
+		testing.expect(t, len(client.channels) == 0, "Client channels should be empty")
+		testing.expect(t, len(server.channels) == 0, "Server channels should be empty after cycle")
+
+		// Destroy client (C4: safe after cleanup)
+		client_destroy(client)
+	}
+
+	testing.expect(t, true, "Survived 5 create-join-remove cycles without crash")
 }
 
 // server_broadcast_quit broadcasts QUIT message to all peers across all channels
@@ -668,7 +726,12 @@ test_server_broadcast_quit_before_removal :: proc(t: ^testing.T) {
 
 	// Now remove alice (this is the cleanup step)
 	removed_channels := server_remove_client_from_channels(&server, &alice)
-	defer delete(removed_channels)
+	defer {
+		for name in removed_channels {
+			delete(name)
+		}
+		delete(removed_channels)
+	}
 
 	// Bob should still be in channel (alice removed)
 	testing.expect(t, "#test" in server.channels, "Channel should still exist (bob is there)")
