@@ -1247,3 +1247,284 @@ When implementing Odin procs, ensure compliance with:
 
 **Signed**: Stage 4 Agent (Contract Agreement)
 **Date**: 2026-02-10 (Keepalive feature appended)
+---
+
+## Disconnection
+
+### QUIT — Graceful Client Disconnect
+
+- **Input bytes**: `QUIT [:<reason>]\r\n`
+  - Example (with reason): `QUIT :Going to lunch\r\n`
+  - Example (no reason): `QUIT\r\n`
+  - Reason is optional trailing parameter
+
+- **Behavior**:
+  - Server parses QUIT command from client
+  - Extract optional reason from message.trailing (if present)
+  - If no reason provided → use default "Client Quit"
+  - Send ERROR message to quitting client: `ERROR :Closing Link: localhost (<reason>)\r\n`
+  - Collect all channels the client is in via server_remove_client_from_channels
+  - For each channel:
+    - Remove client from channel.members
+    - If channel becomes empty → destroy channel and remove from server.channels
+  - Collect unique set of peers across all channels (deduplicate)
+  - Format QUIT message: `:<nick>!<nick>@localhost QUIT :<reason>\r\n`
+  - Broadcast QUIT to each unique peer (exclude quitting client)
+  - Mark connection for closure (actual close happens in server_handle_client)
+  - If client not registered (no nickname) → send ERROR only, no broadcast
+
+- **Output (success — quitter receives)**:
+  - **ERROR message**: `ERROR :Closing Link: localhost (<reason>)\r\n`
+  - Example (with reason): `ERROR :Closing Link: localhost (Going to lunch)\r\n`
+  - Example (default): `ERROR :Closing Link: localhost (Client Quit)\r\n`
+  - Format: command = `ERROR`, no prefix, trailing = "Closing Link: localhost (<reason>)"
+  - Sent BEFORE connection closes
+
+- **Output (success — peers receive)**:
+  - **QUIT broadcast**: `:<nick>!<nick>@localhost QUIT :<reason>\r\n`
+  - Example: `:alice!alice@localhost QUIT :Going to lunch\r\n`
+  - Format: prefix = `nick!nick@localhost`, command = `QUIT`, trailing = reason
+  - Sent to unique set of peers across ALL channels client was in
+  - Deduplication: If alice and bob share multiple channels, bob receives exactly 1 QUIT
+  - Each peer receives QUIT ONCE, regardless of number of shared channels
+
+- **Output (pre-registration QUIT)**:
+  - **Quitter receives**: `ERROR :Closing Link: localhost (<reason>)\r\n`
+  - **Peers receive**: Nothing (client has no nickname, not in any channels)
+  - Condition: Client sent QUIT before completing NICK+USER registration
+
+- **State changes**:
+  - Success path:
+    - `client.channels`: All channels cleared
+    - `channel.members[client]`: Removed from all channels
+    - `server.channels[channel_name]`: Deleted if channel becomes empty
+    - Connection marked for closure
+  - Pre-registration path:
+    - No channel cleanup (client not in channels)
+    - Connection marked for closure
+
+- **Test ref**:
+  - `features/disconnection.feature`:
+    - Lines 12-18: QUIT with custom message
+    - Lines 20-26: QUIT without message (default "Client Quit")
+    - Lines 28-35: Multi-channel deduplication (alice in #test and #lobby)
+    - Lines 37-40: Channel destruction when last user quits
+    - Lines 42-47: Pre-registration QUIT (no broadcast)
+  - `tests/steps/disconnection_steps.py`:
+    - Lines 15-17: client_sends_quit_with_reason step
+    - Lines 21-23: client_sends_quit_no_reason step
+    - Lines 33-35: connection_should_be_closed verification
+    - Lines 39-41: channel_should_not_exist verification
+    - Lines 45-49: no_quit_broadcast verification
+  - `tests/mock_irc_server.py`:
+    - Lines 363-427: process_quit (full QUIT logic)
+    - Line 377: Default reason "Client Quit"
+    - Line 380: ERROR format `f"ERROR :Closing Link: localhost ({quit_reason})\\r\\n"`
+    - Line 398: QUIT format `f":{nick}!{nick}@localhost QUIT :{quit_reason}\\r\\n"`
+    - Lines 400-410: Peer collection and deduplication
+    - Lines 412-418: Channel cleanup
+  - `tests/server_backend.py`:
+    - Lines 143-153: ServerBackend.send_quit interface
+    - Lines 399-421: MockBackend.send_quit (feeds ERROR to quitter, QUIT to peers)
+    - Lines 764-807: RealBackend.send_quit (implemented)
+
+- **Skeleton ref**:
+  - `src/handlers.odin`:
+    - Lines 619-626: handle_quit proc (TODO comments)
+    - Line 655: QUIT dispatch case in dispatch_command
+  - `src/server.odin`:
+    - Lines 435-442: server_remove_client_from_channels proc (TODO comments)
+    - Lines 446-450: server_broadcast_quit proc (TODO comments)
+  - `src/replies.odin`:
+    - Lines 321-324: send_error_closing_link proc (TODO comments)
+
+- **Edge cases**:
+  - **QUIT with empty reason**: `QUIT :\r\n` → empty trailing treated as no reason, uses "Client Quit"
+  - **Multiple channels**: Peer deduplication ensures each peer receives exactly 1 QUIT
+  - **Last member quits**: Channel destroyed immediately
+  - **QUIT before registration**: ERROR sent, no broadcast (client has no nickname/channels)
+  - **Reason with `:` inside**: Trailing parameter can contain `:` (e.g., `:Reason: leaving now`)
+
+---
+
+### Abnormal Disconnection — TCP Connection Drop
+
+- **Input trigger**: TCP connection closes unexpectedly (recv error or 0 bytes)
+  - Not a command — detected in server_handle_client read loop
+  - Called when recv_tcp returns error or 0 bytes
+
+- **Behavior**:
+  - Detect connection drop in server_handle_client read loop
+  - Call handle_client_disconnect(server, client) (no message parameter)
+  - Use default reason "Connection closed"
+  - Do NOT send ERROR to client (connection already dropped)
+  - Collect all channels the client is in via server_remove_client_from_channels
+  - For each channel:
+    - Remove client from channel.members
+    - If channel becomes empty → destroy channel and remove from server.channels
+  - Collect unique set of peers across all channels (deduplicate)
+  - Format QUIT message: `:<nick>!<nick>@localhost QUIT :Connection closed\r\n`
+  - Broadcast QUIT to each unique peer (exclude disconnected client)
+  - Connection already closed (no explicit close needed)
+
+- **Output (disconnected client receives)**:
+  - None — connection already dropped, cannot send
+
+- **Output (peers receive)**:
+  - **QUIT broadcast**: `:<nick>!<nick>@localhost QUIT :Connection closed\r\n`
+  - Example: `:alice!alice@localhost QUIT :Connection closed\r\n`
+  - Format: prefix = `nick!nick@localhost`, command = `QUIT`, trailing = "Connection closed" (or similar substring containing "Connection")
+  - Sent to unique set of peers across ALL channels client was in
+  - Deduplication: Same as QUIT command
+
+- **State changes**:
+  - `client.channels`: All channels cleared
+  - `channel.members[client]`: Removed from all channels
+  - `server.channels[channel_name]`: Deleted if channel becomes empty
+  - Connection already closed (no additional action)
+
+- **Test ref**:
+  - `features/disconnection.feature`:
+    - Lines 49-54: Abnormal disconnection (connection drop)
+    - Line 52: Peers receive QUIT with "Connection" substring
+    - Line 53: Client removed from all channels
+  - `tests/steps/disconnection_steps.py`:
+    - Lines 27-29: client_connection_drops step (simulate disconnect)
+    - Lines 53-56: client_removed_from_all_channels verification
+    - Lines 60-64: Message contains "Connection" verification
+  - `tests/mock_irc_server.py`:
+    - Lines 429-452: simulate_connection_drop (wraps process_quit)
+    - Line 442: Reason "Connection closed"
+    - Line 448: No ERROR sent (quitter_responses = None)
+  - `tests/server_backend.py`:
+    - Lines 155-164: ServerBackend.simulate_disconnect interface
+    - Lines 423-439: MockBackend.simulate_disconnect (no ERROR to dropped client)
+    - Lines 809-837: RealBackend.simulate_disconnect (closes socket, polls peers)
+
+- **Skeleton ref**:
+  - `src/handlers.odin`:
+    - Lines 629-636: handle_client_disconnect proc (TODO comments)
+    - Explicit TODO: "Do NOT send ERROR (connection already dropped)"
+  - `src/server.odin`:
+    - Line 141: server_handle_client calls handle_client_disconnect on recv error/EOF
+
+- **Edge cases**:
+  - **Client drops mid-command**: Partial message discarded, disconnect handled gracefully
+  - **Multiple channels**: Same deduplication logic as QUIT command
+  - **Empty channels**: Destroyed immediately after client removed
+  - **Pre-registration disconnect**: Same as QUIT — no broadcast if no nickname
+
+---
+
+## Message Format Alignment — Disconnection Feature
+
+### ERROR Message Format
+- **Mock produces**: `f"ERROR :Closing Link: localhost ({quit_reason})\\r\\n"` (line 380, mock_irc_server.py)
+- **Odin produces**: `send_error_closing_link(client, reason)` where:
+  - Format: `ERROR :Closing Link: localhost (<reason>)\r\n`
+  - No prefix (ERROR is server message, not user message)
+  - Trailing parameter contains full "Closing Link: localhost (<reason>)" text
+- **Alignment**: ✅ ALIGNED — Both produce `ERROR :Closing Link: localhost (<reason>)\r\n`
+
+### QUIT Broadcast Format
+- **Mock produces**: `f":{nick}!{nick}@localhost QUIT :{quit_reason}\\r\\n"` (line 398, mock_irc_server.py)
+- **Odin produces**: `server_broadcast_quit(server, client, channels, reason)` where:
+  - Prefix: `nick!nick@localhost`
+  - Command: `QUIT`
+  - Trailing: reason
+  - Format via message_format: `:<prefix> QUIT :<reason>\r\n`
+- **Alignment**: ✅ ALIGNED — Both produce `:<nick>!<nick>@localhost QUIT :<reason>\r\n`
+
+### Deduplication Logic
+- **Mock algorithm** (lines 400-410, mock_irc_server.py):
+  - Iterate all channels in server.channels
+  - If client is member, add all OTHER members to peers set
+  - Set automatically deduplicates
+  - Send QUIT once per peer in set
+- **Odin algorithm** (skeleton TODOs in server_broadcast_quit):
+  - TODO: "Collect unique set of peers across all channels"
+  - TODO: "Send formatted QUIT to each unique peer (exclude quitting client)"
+  - Implementation will use map[^Client]bool for deduplication
+- **Alignment**: ✅ ALIGNED — Both use set/map for uniqueness
+
+---
+
+## ServerBackend Interface Status — Disconnection Feature
+
+### Current State
+
+- **ServerBackend base class** (server_backend.py, lines 143-186):
+  - Has: `send_quit`, `simulate_disconnect`, `is_connection_closed`, `channel_exists`
+  - Status: ✅ COMPLETE — All methods defined
+
+- **MockBackend** (server_backend.py, lines 399-461):
+  - Has: `send_quit` (lines 399-421), `simulate_disconnect` (lines 423-439), `is_connection_closed` (lines 441-450), `channel_exists` (lines 452-461)
+  - Status: ✅ COMPLETE — All disconnection methods implemented
+
+- **RealBackend** (server_backend.py, lines 764-865):
+  - Has: `send_quit` (lines 764-807), `simulate_disconnect` (lines 809-837), `is_connection_closed` (lines 839-849), `channel_exists` (lines 851-865)
+  - Status: ✅ COMPLETE — All disconnection methods implemented
+
+### No Gaps for S6
+- All required backend methods are implemented
+- Integration tests can run immediately with `--real-server` flag
+- Multi-client polling already implemented in RealBackend (reuses send_join/send_part pattern)
+
+---
+
+## Conflict Analysis Summary — Disconnection Feature
+
+All clauses are **aligned** — Python tests and Odin skeleton are compatible:
+
+- **QUIT command**: Tests expect reason extraction (with default), ERROR sending, QUIT broadcasting, channel cleanup, deduplication. Skeleton provides `handle_quit`, `server_remove_client_from_channels`, `server_broadcast_quit`, `send_error_closing_link` with matching TODOs.
+- **Abnormal disconnect**: Tests expect separate handling (no ERROR), same cleanup logic. Skeleton provides `handle_client_disconnect` with explicit "Do NOT send ERROR" TODO.
+- **Message formats**: Tests expect exact byte sequences. Skeleton TODOs describe matching formats.
+- **Deduplication**: Tests verify each peer receives exactly 1 QUIT across multiple channels. Skeleton TODO explicitly declares "unique set of peers".
+- **Channel destruction**: Tests verify empty channels destroyed. Skeleton TODO in `server_remove_client_from_channels` declares "destroy it and remove from server.channels".
+- **Pre-registration QUIT**: Tests expect ERROR only (no broadcast). Skeleton implicitly handles via empty channel list (no channels → no peers → no broadcast).
+- **Default reasons**: Tests use "Client Quit" for QUIT, "Connection closed" for abnormal. Skeleton TODOs mention both defaults explicitly.
+
+**No gaps identified**: ServerBackend interface complete for S6 — both MockBackend and RealBackend have full implementations.
+
+No conflicts detected. Contract is ready for Stage 5 (Implementation).
+
+---
+
+## Implementation Checklist (Stage 5) — Disconnection Feature
+
+When implementing Odin procs, ensure compliance with:
+
+- [ ] handle_quit extracts reason from message.trailing (default "Client Quit" if empty)
+- [ ] handle_quit calls send_error_closing_link(client, reason) FIRST
+- [ ] send_error_closing_link formats `ERROR :Closing Link: localhost (<reason>)\r\n`
+- [ ] send_error_closing_link sends to client socket (no prefix, just "ERROR" command)
+- [ ] handle_quit calls server_remove_client_from_channels(server, client) → returns channel list
+- [ ] server_remove_client_from_channels iterates client.channels map
+- [ ] server_remove_client_from_channels removes client from each channel.members
+- [ ] server_remove_client_from_channels destroys empty channels (channel_destroy + delete from server.channels)
+- [ ] server_remove_client_from_channels returns [dynamic]string of channel names (caller must delete)
+- [ ] server_remove_client_from_channels clears client.channels map
+- [ ] handle_quit calls server_broadcast_quit(server, client, channels, reason)
+- [ ] server_broadcast_quit collects unique peers across all channels (use map[^Client]bool)
+- [ ] server_broadcast_quit formats QUIT message: `:<nick>!<nick>@localhost QUIT :<reason>\r\n`
+- [ ] server_broadcast_quit sends to each unique peer via client_send (exclude quitting client)
+- [ ] handle_quit marks connection for closure (set flag or let read loop handle)
+- [ ] handle_client_disconnect uses reason "Connection closed"
+- [ ] handle_client_disconnect does NOT call send_error_closing_link (connection already dropped)
+- [ ] handle_client_disconnect calls server_remove_client_from_channels (same as QUIT)
+- [ ] handle_client_disconnect calls server_broadcast_quit (same as QUIT)
+- [ ] server_handle_client calls handle_client_disconnect when recv_tcp returns error or 0 bytes
+- [ ] Pre-registration QUIT sends ERROR but no broadcast (empty channel list → no peers)
+- [ ] Deduplication ensures each peer receives exactly 1 QUIT across multiple channels
+- [ ] Empty channels destroyed immediately after last member removed
+- [ ] QUIT broadcast format is `:<nick>!<nick>@localhost QUIT :<reason>\r\n`
+- [ ] ERROR format is `ERROR :Closing Link: localhost (<reason>)\r\n`
+- [ ] Default reason "Client Quit" for QUIT command
+- [ ] Default reason "Connection closed" for abnormal disconnect
+
+---
+
+**Contract Status**: ✅ AGREED — Ready for Stage 5 Implementation
+
+**Signed**: Stage 4 Agent (Contract Agreement)
+**Date**: 2026-02-11 (Disconnection feature appended)

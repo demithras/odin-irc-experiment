@@ -1,0 +1,168 @@
+- **Log — S4 Contract: Disconnection** #log/detail #stage/4 #feature/disconnection
+  type:: log
+  status:: complete
+  stage:: 4
+  feature:: [[Disconnection]]
+  summary-page:: [[Stage 4 — Contract: Disconnection]]
+  - **Skeleton Verification** #contract/skeleton
+    - **Procs checked** (5 total):
+      - `handle_quit` (handlers.odin:619-626)
+      - `handle_client_disconnect` (handlers.odin:629-636)
+      - `server_remove_client_from_channels` (server.odin:435-442)
+      - `server_broadcast_quit` (server.odin:446-450)
+      - `send_error_closing_link` (replies.odin:321-324)
+    - **Result**: ✅ **S3 skeleton constraint verified**
+      - All 5 proc bodies contain ONLY TODO comments
+      - `handle_quit`: 6 TODO lines (extract reason, send ERROR, broadcast, remove from channels, destroy channels, mark closure)
+      - `handle_client_disconnect`: 5 TODO lines (use default reason, broadcast, remove from channels, destroy channels, no ERROR)
+      - `server_remove_client_from_channels`: 5 TODO lines (iterate channels, remove client, destroy empty, return list, clear map)
+      - `server_broadcast_quit`: 3 TODO lines (collect peers, format QUIT, send to each peer)
+      - `send_error_closing_link`: 2 TODO lines (build ERROR, send to socket)
+    - **Total**: 21 TODO lines across 5 procs — all skeleton-only (no control flow, no loops, no logic)
+    - **Integration points verified**:
+      - `dispatch_command` already routes QUIT to `handle_quit` (line 655)
+      - `server_handle_client` calls `handle_client_disconnect` on recv error/EOF (line 141)
+  - **Contract Clauses** #contract/clause
+    - **Clause 1**: `QUIT` with reason #contract/quit-with-reason
+      - **Test expects** (disconnection_steps.py:15-17 + mock_irc_server.py:363-427):
+        - Input: `QUIT :Going to lunch\r\n`
+        - Quitter receives: `ERROR :Closing Link: localhost (Going to lunch)\r\n`
+        - Peers receive: `:alice!alice@localhost QUIT :Going to lunch\r\n`
+        - Connection marked closed
+        - Client removed from all channels
+        - Empty channels destroyed
+      - **Skeleton provides** (handlers.odin:619-626, server.odin:435-450, replies.odin:321-324):
+        - `handle_quit` signature: `proc(server: ^Server, client: ^Client, message: ^Message)`
+        - TODO: Extract reason from `message.trailing` (or default "Client Quit")
+        - TODO: Call `send_error_closing_link(client, reason)`
+        - TODO: Get channels from `server_remove_client_from_channels(server, client)`
+        - TODO: Call `server_broadcast_quit(server, client, channels, reason)`
+        - TODO: Mark connection for closure (actual close in server_handle_client)
+      - **Status**: ✅ **Aligned**
+        - Skeleton signature matches test expectations
+        - `message.trailing` provides reason parameter
+        - Error sending, broadcast, and cleanup are all declared as TODOs
+      - **Contract clause**:
+        - Input: `QUIT :<reason>\r\n` (reason is optional trailing parameter)
+        - Behavior: Extract reason, send ERROR to quitter, broadcast QUIT to shared channel peers (deduplicated), remove from channels, destroy empty channels, mark connection closed
+        - Output (quitter): `ERROR :Closing Link: localhost (<reason>)\r\n`
+        - Output (peers): `:<nick>!<nick>@localhost QUIT :<reason>\r\n` (deduplicated across channels)
+        - State: Client removed from all channels, empty channels destroyed, connection closed
+    - **Clause 2**: `QUIT` without reason #contract/quit-no-reason
+      - **Test expects** (disconnection_steps.py:21-23 + mock_irc_server.py:377):
+        - Input: `QUIT\r\n` (no trailing)
+        - Quitter receives: `ERROR :Closing Link: localhost (Client Quit)\r\n`
+        - Peers receive: `:alice!alice@localhost QUIT :Client Quit\r\n`
+        - Connection marked closed
+      - **Skeleton provides**:
+        - Same `handle_quit` proc with TODO: "Extract quit reason from message.trailing (or default 'Client Quit')"
+      - **Status**: ✅ **Aligned**
+        - Default reason "Client Quit" matches test expectation
+      - **Contract clause**:
+        - Input: `QUIT\r\n` (no trailing parameter)
+        - Behavior: Use default reason "Client Quit", rest same as Clause 1
+        - Output (quitter): `ERROR :Closing Link: localhost (Client Quit)\r\n`
+        - Output (peers): `:<nick>!<nick>@localhost QUIT :Client Quit\r\n`
+    - **Clause 3**: `QUIT` multi-channel broadcast #contract/quit-deduplication
+      - **Test expects** (features/disconnection.feature:28-35 + mock_irc_server.py:400-410):
+        - Alice in #test and #lobby
+        - Bob in #test
+        - Charlie in #lobby
+        - Alice QUITs → Bob receives 1 QUIT (not 2)
+        - Charlie receives 1 QUIT (not 2)
+        - Deduplication: collect unique peers across all channels, send once per peer
+      - **Skeleton provides** (server.odin:446-450):
+        - `server_broadcast_quit(server, client, channels, reason)`
+        - TODO: "Collect unique set of peers across all channels"
+        - TODO: "Send formatted QUIT to each unique peer (exclude quitting client)"
+      - **Status**: ✅ **Aligned**
+        - Skeleton explicitly declares deduplication in TODO
+        - Channels parameter provides list of channels client was in
+      - **Contract clause**:
+        - Behavior: For each channel in `channels` list, collect all members; deduplicate to unique set of peers; send QUIT once per peer
+        - Guarantee: Each peer receives exactly 1 QUIT message, even if in multiple shared channels
+    - **Clause 4**: Channel destruction on empty #contract/channel-destruction
+      - **Test expects** (features/disconnection.feature:38-40):
+        - Alice is sole member of #temp
+        - Alice QUITs
+        - Channel #temp should not exist
+      - **Skeleton provides** (server.odin:435-442):
+        - `server_remove_client_from_channels` returns `[dynamic]string` (channel list)
+        - TODO: "If channel becomes empty, destroy it and remove from server.channels"
+      - **Status**: ✅ **Aligned**
+        - Skeleton explicitly declares empty channel destruction
+      - **Contract clause**:
+        - Behavior: After removing client from each channel, if channel.members is empty, call `channel_destroy(channel)` and remove from `server.channels` map
+        - State: Empty channels deleted from memory
+    - **Clause 5**: `QUIT` before registration #contract/quit-pre-registration
+      - **Test expects** (features/disconnection.feature:43-47):
+        - Client "dave" connected but not registered (no NICK+USER)
+        - Dave sends QUIT
+        - Dave receives ERROR
+        - No QUIT broadcast (dave has no nickname)
+        - Connection closed
+      - **Skeleton provides**:
+        - Same `handle_quit` proc
+        - TODO: "Broadcast QUIT to all channels user is in (deduplicate peers)"
+        - Implicit: If client not registered (no channels), broadcast goes to empty peer set → no messages sent
+      - **Status**: ✅ **Aligned**
+        - Pre-registration clients have no channels
+        - `server_remove_client_from_channels` returns empty list
+        - `server_broadcast_quit` with empty channel list → no peers → no broadcast
+      - **Contract clause**:
+        - Behavior: Send ERROR to quitter (always), attempt broadcast (but peer set is empty), close connection
+        - Output (quitter): `ERROR :Closing Link: localhost (<reason>)\r\n`
+        - Output (peers): None (no peers exist)
+    - **Clause 6**: Abnormal disconnection #contract/abnormal-disconnect
+      - **Test expects** (features/disconnection.feature:49-54 + mock_irc_server.py:429-452):
+        - Alice connection drops (TCP close without QUIT)
+        - Peers receive QUIT with reason containing "Connection"
+        - Alice removed from all channels
+        - No ERROR sent to alice (connection already dropped)
+      - **Skeleton provides** (handlers.odin:629-636):
+        - `handle_client_disconnect(server: ^Server, client: ^Client)` (no message parameter)
+        - TODO: "Use 'Connection closed' as reason"
+        - TODO: "Broadcast QUIT to all channels user is in (deduplicate peers)"
+        - TODO: "Remove client from all channels"
+        - TODO: "Destroy empty channels"
+        - TODO: "Do NOT send ERROR (connection already dropped)"
+      - **Status**: ✅ **Aligned**
+        - Separate handler for abnormal disconnect vs QUIT command
+        - Explicit TODO to NOT send ERROR
+        - Default reason "Connection closed" matches test expectation
+      - **Contract clause**:
+        - Trigger: `recv_tcp` returns error or 0 bytes in `server_handle_client` read loop
+        - Behavior: Use reason "Connection closed", remove from channels, broadcast QUIT to peers, destroy empty channels, do NOT send ERROR
+        - Output (quitter): None (connection already dropped)
+        - Output (peers): `:<nick>!<nick>@localhost QUIT :Connection closed\r\n` (or similar "Connection" substring)
+        - State: Client removed from channels, empty channels destroyed
+  - **RealBackend Interface Check** #contract/backend
+    - **Required methods** (from disconnection_steps.py):
+      - `send_quit(client_name, reason=None)` — lines 15-17, 21-23
+      - `simulate_disconnect(client_name)` — line 27-29
+      - `is_connection_closed(client_name)` — line 33-35
+      - `channel_exists(channel_name)` — line 39-41
+      - `get_client_channels(client_name)` — line 53-56 (imported from channels)
+    - **Backend status** (server_backend.py):
+      - `send_quit`: ✅ **Implemented** (lines 764-807)
+        - Sends `QUIT :<reason>\r\n` or `QUIT\r\n`
+        - Reads ERROR response
+        - Polls other clients for QUIT broadcasts
+        - Removes from local channel tracking
+      - `simulate_disconnect`: ✅ **Implemented** (lines 809-837)
+        - Closes socket without sending QUIT
+        - Polls other clients for QUIT broadcasts
+        - Removes from local channel tracking
+      - `is_connection_closed`: ✅ **Implemented** (lines 839-849)
+        - Checks `client.socket is None or client.socket.fileno() == -1`
+      - `channel_exists`: ✅ **Implemented** (lines 851-865)
+        - Checks local `_client_channels` tracking
+      - `get_client_channels`: ✅ **Implemented** (lines 678-687)
+        - Returns list from local tracking
+    - **Gap analysis**: ✅ **No gaps** — all required methods present in RealBackend
+  - **Summary**
+    - **Skeleton verification**: ✅ PASS — 5 procs, 21 TODO lines, no implementations
+    - **Contract clauses**: ✅ 6 clauses verified, all aligned
+    - **Backend interface**: ✅ Complete — 5 methods present
+    - **Conflicts found**: None
+    - **Ready for S5**: Yes — contract is binding and unambiguous
