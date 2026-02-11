@@ -52,3 +52,10 @@ Feature: Client Disconnection
     When "alice" connection drops unexpectedly
     Then "bob" should receive ":alice!alice@localhost QUIT" containing "Connection"
     And "alice" should be removed from all channels
+
+  Scenario: Server survives repeated connect-join-quit cycles
+    Given a running IRC server
+    When 20 clients connect, join "#stress", and quit in sequence
+    Then a new client "final" can connect and register successfully
+    And "final" can join "#stress"
+    And "final" can send a message to "#stress"
