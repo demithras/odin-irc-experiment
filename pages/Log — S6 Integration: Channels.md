@@ -155,7 +155,7 @@
             ============================= test session starts ==============================
             platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 7 items
@@ -340,9 +340,9 @@
       - **Full Test Output**
           - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 7 items
@@ -379,9 +379,9 @@
       - **Full Test Output**
           - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 7 items
@@ -470,9 +470,9 @@
       - **Full Test Output**
           - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 7 items
@@ -493,9 +493,9 @@
       - **Full Test Output**
           - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 7 items

@@ -9,9 +9,9 @@
       - **RED** — `test_process_privmsg_channel_broadcasts_to_members`
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -30,9 +30,9 @@
       - **GREEN** — implemented `process_privmsg()` with channel broadcast logic
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -46,9 +46,9 @@
       - **RED** — `test_process_privmsg_direct_message_to_user`
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -67,9 +67,9 @@
       - **GREEN** — added direct message logic to find target user by nickname
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -83,9 +83,9 @@
       - **RED** — `test_process_privmsg_nonexistent_user_returns_error`
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -104,9 +104,9 @@
       - **GREEN** — added ERR_NOSUCHNICK (401) when target user not found
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -120,9 +120,9 @@
       - **RED** — `test_process_privmsg_nonexistent_channel_returns_error`
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -141,9 +141,9 @@
       - **GREEN** — added ERR_NOSUCHCHANNEL (403) check before broadcasting
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -157,9 +157,9 @@
       - **RED** — `test_process_privmsg_not_in_channel_returns_error`
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -178,9 +178,9 @@
       - **GREEN** — added membership check for ERR_CANNOTSENDTOCHAN (404)
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -194,9 +194,9 @@
       - **RED** — `test_mock_backend_send_privmsg_to_channel`
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -215,9 +215,9 @@
       - **GREEN** — implemented `send_privmsg()` delegating to MockIRCServer
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -231,9 +231,9 @@
       - **RED** — `test_process_raw_privmsg_no_recipient_returns_error`
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -252,9 +252,9 @@
       - **GREEN** — added ERR_NORECIPIENT (411) validation in process_raw
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -268,9 +268,9 @@
       - **RED** — `test_process_raw_privmsg_no_text_returns_error`
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item
@@ -289,9 +289,9 @@
       - **GREEN** — added ERR_NOTEXTTOSEND (412) validation in process_raw
         - ```
             ============================= test session starts ==============================
-            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+            platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
             cachedir: .pytest_cache
-            rootdir: /Users/d_surchis/work/mad/irc
+            rootdir: .
             configfile: pytest.ini
             plugins: timeout-2.4.0, bdd-8.1.0
             collecting ... collected 1 item

@@ -9,9 +9,9 @@
       - **RED** — `test_server_initializes_channels_dict`
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -28,9 +28,9 @@
       - **GREEN** — Implemented `self.channels = {}` in `MockIRCServer.__init__()`
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -42,9 +42,9 @@
       - **RED** — `test_validate_channel_name_valid`
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -61,9 +61,9 @@
       - **GREEN** — Implemented `validate_channel_name()` method
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 2 items
@@ -76,9 +76,9 @@
       - **RED** — `test_process_join_invalid_channel_name_returns_error`
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -95,9 +95,9 @@
       - **GREEN** — Implemented `process_join()` method with validation
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -109,9 +109,9 @@
       - **RED** — `test_process_join_first_user_creates_channel`
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -128,9 +128,9 @@
       - **GREEN** — Implemented full `process_join()` logic with channel creation, member tracking, and multi-client responses
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -142,9 +142,9 @@
       - Test `test_process_join_second_user_joins_existing_channel` already passes with existing implementation — no RED needed, implementation from Cycle 4 handles this case.
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -156,9 +156,9 @@
       - **RED** — `test_process_part_nonexistent_channel_returns_error`
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -175,9 +175,9 @@
       - **GREEN** — Implemented `process_part()` method with full validation and multi-client notification
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -189,9 +189,9 @@
       - Test `test_process_part_not_in_channel_returns_error` already passes with existing implementation.
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -203,9 +203,9 @@
       - Test `test_process_part_successful_with_reason` already passes with existing implementation.
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -217,9 +217,9 @@
       - **RED** — `test_mock_backend_send_join_first_user`
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -236,9 +236,9 @@
       - **GREEN** — Implemented `MockBackend.send_join()` with response feeding
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -250,9 +250,9 @@
       - Test `test_mock_backend_send_join_second_user_notifies_first` already passes with existing implementation.
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -264,9 +264,9 @@
       - **RED** — `test_mock_backend_send_part_with_reason`
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -283,9 +283,9 @@
       - **GREEN** — Implemented `MockBackend.send_part()` with response feeding
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -297,9 +297,9 @@
       - **RED** — `test_mock_backend_get_client_channels`
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item
@@ -316,9 +316,9 @@
       - **GREEN** — Implemented `MockBackend.get_client_channels()`
         - ```
           ============================= test session starts ==============================
-          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/d_surchis/work/mad/irc/.venv/bin/python
+          platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- ./.venv/bin/python
           cachedir: .pytest_cache
-          rootdir: /Users/d_surchis/work/mad/irc
+          rootdir: .
           configfile: pytest.ini
           plugins: timeout-2.4.0, bdd-8.1.0
           collecting ... collected 1 item

@@ -89,7 +89,7 @@ Three bugs in the same class — Odin strings are slices (pointer+length), not o
 ```bash
 odin build src/ -out:irc-server
 ```
-✅ **Build successful** — Binary created at `/Users/d_surchis/work/mad/irc/irc-server`
+✅ **Build successful** — Binary created at `./irc-server`
 
 ## Files Modified
 

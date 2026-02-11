@@ -87,7 +87,7 @@
   - **Build Verification**
     - Command: `odin build src/ -out:irc-server`
     - Result: Build successful, no errors or warnings
-    - Binary: `/Users/d_surchis/work/mad/irc/irc-server`
+    - Binary: `./irc-server`
   - **Final Test Count**
     - Started: 54 tests passing
     - Added: 5 tests (2 send_pong_reply + 2 handle_ping + 1 handle_pong)

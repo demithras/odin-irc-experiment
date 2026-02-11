@@ -26,7 +26,7 @@
   - **Build Verification**
     - `odin test src/` → 12 tests pass in 504µs
     - `odin build src/ -out:irc-server` → binary builds (495KB)
-    - Binary: `/Users/d_surchis/work/mad/irc/irc-server`
+    - Binary: `./irc-server`
   - **Infrastructure Procs** (implemented for server scaffold, not TDD'd)
     - `server_create()`, `server_destroy()`, `server_run()`
     - `server_accept_connections()`, `server_handle_client()`

@@ -32,7 +32,7 @@ The experiment tested three hypotheses:
 
 **Environment**: Single machine, single week, no external dependencies beyond the Odin compiler and Python test framework. All agent invocations used Claude Code (Opus 4.6 for orchestration, Sonnet 4.5 for implementation).
 
-**Human Role**: The human operator (QA engineer at Active International) acted as orchestrator-of-orchestrators: validating pipeline adherence, logging interventions, and performing diagnosis when agents reached diagnostic dead-ends. The human did not write implementation code.
+**Human Role**: The human operator acted as orchestrator-of-orchestrators: validating pipeline adherence, logging interventions, and performing diagnosis when agents reached diagnostic dead-ends. The human did not write implementation code.
 
 ## Timeline
 

@@ -34,7 +34,7 @@
   - **Build Verification**
     - Command: `odin build src/ -out:irc-server`
     - Result: ✅ Build successful
-    - Binary: `/Users/d_surchis/work/mad/irc/irc-server`
+    - Binary: `./irc-server`
   - **String Lifetime Audit**
     - **Part A (New Code)**: Reviewed `send_pong_reply`, `handle_ping`, `handle_pong`
       - Token is transient (from message.params), used immediately for formatting
