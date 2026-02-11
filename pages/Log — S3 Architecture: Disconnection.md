@@ -1,0 +1,78 @@
+- **Log — S3 Architecture: Disconnection** #log/detail #stage/3
+  type:: log
+  status:: complete
+  stage:: 3
+  feature:: [[Disconnection]]
+  summary-page:: [[Stage 3 — Architecture: Disconnection]]
+  - **Decision 1**: Split QUIT and abnormal disconnect into separate handlers #arch/decision
+    - **Context**: Feature has 6 scenarios — 5 for explicit QUIT command, 1 for abnormal TCP drop. Both need similar cleanup but different messaging behavior.
+    - **Options considered**:
+      - Single handler with flag parameter (quit_type: explicit/abnormal)
+      - Two separate handlers: `handle_quit` for command, `handle_client_disconnect` for abnormal
+    - **Chosen**: Two separate handlers for clarity and separation of concerns. QUIT sends ERROR to client before cleanup, abnormal disconnect skips ERROR (connection already dead).
+    - **Odin reference**: `src/handlers.odin::handle_quit`, `src/handlers.odin::handle_client_disconnect`
+    - **Test reference**: Scenarios 1-5 test handle_quit (with ERROR), Scenario 6 tests abnormal disconnect (no ERROR)
+  - **Decision 2**: Centralize channel cleanup logic in server helper #arch/decision
+    - **Context**: Both quit handlers need to remove client from all channels and destroy empty channels. Duplication = bug risk.
+    - **Options considered**:
+      - Inline cleanup in each handler
+      - Shared helper `server_remove_client_from_channels`
+    - **Chosen**: Shared helper returns list of channels for QUIT broadcast. Single source of truth for cleanup logic.
+    - **Odin reference**: `src/server.odin::server_remove_client_from_channels`
+    - **Test reference**: Scenario 4 (channel destruction), Scenario 6 (abnormal disconnect cleanup)
+  - **Decision 3**: Deduplicate QUIT broadcast to prevent duplicate messages #arch/decision
+    - **Context**: Scenario 3 — alice in #test and #lobby, bob in #test, charlie in #lobby. Each peer should receive only ONE QUIT.
+    - **Options considered**:
+      - Naive: broadcast to each channel independently (bob/charlie get 1 QUIT, but if bob+charlie both in both channels, each gets 2)
+      - Deduplication: collect unique set of peers across all channels before sending
+    - **Chosen**: Deduplication via unique peer set. Prevents spam if user is in many channels with same peers.
+    - **Odin reference**: `src/server.odin::server_broadcast_quit`
+    - **Test reference**: Scenario 3 (multi-channel broadcast), implicit in all QUIT scenarios
+  - **Decision 4**: Extract quit reason with default fallback #arch/decision
+    - **Context**: Scenarios 1-2 — QUIT may have reason (":Going to lunch") or no reason (default "Client Quit").
+    - **Options considered**:
+      - Require reason parameter (break if missing)
+      - Default to "Client Quit" if message.trailing empty
+    - **Chosen**: Default fallback for robustness. Matches typical IRC server behavior.
+    - **Odin reference**: `src/handlers.odin::handle_quit` (TODO comment)
+    - **Test reference**: Scenario 1 (custom reason), Scenario 2 (default reason)
+  - **Decision 5**: ERROR message before QUIT broadcast #arch/decision
+    - **Context**: Scenario 1 expects ERROR sent to quitting client, then QUIT broadcast to peers. Order matters for traceability.
+    - **Options considered**:
+      - ERROR → broadcast → cleanup
+      - Broadcast → ERROR → cleanup
+    - **Chosen**: ERROR first (confirms intent to client), then broadcast (notifies peers), then cleanup. Mirrors typical IRC flow.
+    - **Odin reference**: `src/handlers.odin::handle_quit` (TODO sequence), `src/replies.odin::send_error_closing_link`
+    - **Test reference**: Scenario 1 (alice receives ERROR before bob receives QUIT)
+  - **Decision 6**: Abnormal disconnect triggers same cleanup as QUIT #arch/decision
+    - **Context**: Scenario 6 — connection drops unexpectedly. Server must clean up channels and notify peers, just like QUIT.
+    - **Options considered**:
+      - Separate cleanup logic for abnormal disconnect
+      - Reuse same cleanup helpers as QUIT (different reason)
+    - **Chosen**: Reuse helpers with "Connection closed" reason. Same cleanup path = less code duplication.
+    - **Odin reference**: `src/handlers.odin::handle_client_disconnect`, `src/server.odin::server_remove_client_from_channels`, `src/server.odin::server_broadcast_quit`
+    - **Test reference**: Scenario 6 (abnormal disconnect detected)
+  - **Decision 7**: Integration point in server_handle_client read loop #arch/decision
+    - **Context**: Abnormal disconnect detected when `recv_tcp` returns error or 0 bytes. Need to trigger cleanup before breaking read loop.
+    - **Options considered**:
+      - Handle cleanup in server_handle_client directly (inline)
+      - Call `handle_client_disconnect` handler (consistent with QUIT path)
+    - **Chosen**: Call handler for consistency. Same cleanup logic regardless of trigger (command vs network error).
+    - **Odin reference**: `src/server.odin::server_handle_client` (line ~139)
+    - **Test reference**: Scenario 6 (connection drops unexpectedly)
+  - **Decision 8**: QUIT before registration does not broadcast #arch/decision
+    - **Context**: Scenario 5 — client connects but QUITs before sending NICK/USER. No nickname = no broadcast target.
+    - **Options considered**:
+      - Check registration state in handle_quit, skip broadcast if unregistered
+      - Always broadcast (would crash with empty nickname)
+    - **Chosen**: Check registration state. Only broadcast if client has nickname (fully registered).
+    - **Odin reference**: `src/handlers.odin::handle_quit` (TODO: check client_is_registered)
+    - **Test reference**: Scenario 5 (quit before registration)
+  - **Skeleton completeness**: All proc bodies contain ONLY TODO comments (no implementation) #arch/skeleton
+    - `handle_quit`: 6 TODO items (lines 620-625)
+    - `handle_client_disconnect`: 5 TODO items (lines 631-635)
+    - `server_remove_client_from_channels`: 5 TODO items (lines 436-440)
+    - `server_broadcast_quit`: 3 TODO items (lines 447-449)
+    - `send_error_closing_link`: 2 TODO items (lines 322-323)
+    - **Total**: 21 TODO items across 5 procs
+  - **Compilation verification**: `odin check src/` passes with no errors #arch/verification

@@ -314,6 +314,15 @@ test_send_err_notexttosend_format :: proc(t: ^testing.T) {
 	testing.expect(t, reply == ":server 412 alice :No text to send\r\n", "ERR_NOTEXTTOSEND format should match expected")
 }
 
+// ===== DISCONNECTION FEATURE HELPERS =====
+
+// send_error_closing_link sends ERROR message to client before disconnect
+// Format: "ERROR :Closing Link: localhost (reason)"
+send_error_closing_link :: proc(client: ^Client, reason: string) {
+	// TODO: Build ERROR message with reason
+	// TODO: Send to client socket
+}
+
 // ===== KEEPALIVE FEATURE HELPERS =====
 
 // send_pong_reply sends a PONG response to the client

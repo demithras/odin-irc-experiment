@@ -615,8 +615,24 @@ test_handle_pong_no_op :: proc(t: ^testing.T) {
 }
 
 // handle_quit processes the QUIT command
+// Sends ERROR to quitting client, broadcasts QUIT to peers, cleans up channels
 handle_quit :: proc(server: ^Server, client: ^Client, message: ^Message) {
-	// Stub - not part of Connection feature
+	// TODO: Extract quit reason from message.trailing (or default "Client Quit")
+	// TODO: Send ERROR to quitting client: "ERROR :Closing Link: localhost (reason)"
+	// TODO: Broadcast QUIT to all channels user is in (deduplicate peers)
+	// TODO: Remove client from all channels
+	// TODO: Destroy empty channels
+	// TODO: Mark connection for closure (actual close happens in server_handle_client)
+}
+
+// handle_client_disconnect handles abnormal TCP disconnection
+// Similar to QUIT but with "Connection closed" reason and no ERROR sent
+handle_client_disconnect :: proc(server: ^Server, client: ^Client) {
+	// TODO: Use "Connection closed" as reason
+	// TODO: Broadcast QUIT to all channels user is in (deduplicate peers)
+	// TODO: Remove client from all channels
+	// TODO: Destroy empty channels
+	// TODO: Do NOT send ERROR (connection already dropped)
 }
 
 // dispatch_command routes an IRC message to the appropriate handler

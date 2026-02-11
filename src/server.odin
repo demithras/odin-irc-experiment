@@ -137,6 +137,8 @@ server_handle_client :: proc(server: ^Server, socket: net.TCP_Socket) {
 	for {
 		bytes_read, recv_err := net.recv_tcp(socket, recv_buffer[:])
 		if recv_err != nil || bytes_read == 0 {
+			// Connection dropped - handle abnormal disconnect
+			handle_client_disconnect(server, client)
 			break
 		}
 
@@ -425,6 +427,26 @@ test_server_broadcast_to_channel_with_exclude :: proc(t: ^testing.T) {
 	// but we verify the channel structure is correct
 	testing.expect(t, channel_is_member(channel, &client1), "Client1 should still be in channel")
 	testing.expect(t, channel_is_member(channel, &client2), "Client2 should be in channel")
+}
+
+// server_remove_client_from_channels removes a client from all channels and destroys empty channels
+// Returns list of channels the client was in (for QUIT broadcast)
+// Caller must delete returned array
+server_remove_client_from_channels :: proc(server: ^Server, client: ^Client) -> [dynamic]string {
+	// TODO: Iterate over all channels in client.channels map
+	// TODO: For each channel, remove client from channel.members
+	// TODO: If channel becomes empty, destroy it and remove from server.channels
+	// TODO: Return list of channel names the client was in
+	// TODO: Clear client.channels map
+	return make([dynamic]string)
+}
+
+// server_broadcast_quit broadcasts QUIT message to all peers across all channels
+// Deduplicates so each peer receives only one QUIT even if in multiple shared channels
+server_broadcast_quit :: proc(server: ^Server, client: ^Client, channels: []string, reason: string) {
+	// TODO: Collect unique set of peers across all channels
+	// TODO: Format QUIT message: :<nick>!<nick>@localhost QUIT :<reason>
+	// TODO: Send formatted QUIT to each unique peer (exclude quitting client)
 }
 
 // buffer_extract_messages extracts all complete IRC messages from a buffer
