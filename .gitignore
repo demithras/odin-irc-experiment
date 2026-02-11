@@ -1,6 +1,23 @@
+# Python
 .venv/
 __pycache__/
 .pytest_cache/
-irc-server
 *.egg-info/
-.beads/beads.db
+
+# Build artifacts
+irc-server
+
+# Logseq backups
+logseq/bak/
+
+# Claude Code config
+.claude/
+
+# MCP server config (local dev only)
+.mcp.json
+
+# Custom MCP tools (local dev tooling)
+tools/
+
+# Beads issue tracker (local-only)
+.beads/
