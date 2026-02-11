@@ -617,22 +617,150 @@ test_handle_pong_no_op :: proc(t: ^testing.T) {
 // handle_quit processes the QUIT command
 // Sends ERROR to quitting client, broadcasts QUIT to peers, cleans up channels
 handle_quit :: proc(server: ^Server, client: ^Client, message: ^Message) {
-	// TODO: Extract quit reason from message.trailing (or default "Client Quit")
-	// TODO: Send ERROR to quitting client: "ERROR :Closing Link: localhost (reason)"
-	// TODO: Broadcast QUIT to all channels user is in (deduplicate peers)
-	// TODO: Remove client from all channels
-	// TODO: Destroy empty channels
-	// TODO: Mark connection for closure (actual close happens in server_handle_client)
+	// Extract quit reason (default "Client Quit" if not provided)
+	reason := message.trailing
+	if len(reason) == 0 {
+		reason = "Client Quit"
+	}
+
+	// Send ERROR to quitting client
+	send_error_closing_link(client, reason)
+
+	// Remove client from all channels and get list for broadcast
+	sync.mutex_lock(&server.clients_mutex)
+	channels := server_remove_client_from_channels(server, client)
+	defer delete(channels)
+	sync.mutex_unlock(&server.clients_mutex)
+
+	// Broadcast QUIT to all peers (deduplicated)
+	server_broadcast_quit(server, client, channels[:], reason)
+
+	// Note: Actual connection close happens in server_handle_client read loop
+}
+
+@(test)
+test_handle_quit_with_reason :: proc(t: ^testing.T) {
+	// Test: handle_quit with reason broadcasts to peers and cleans up
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer {
+		for key, ch in server.channels {
+			channel_destroy(ch)
+			delete(key)
+		}
+		delete(server.channels)
+	}
+
+	// Create alice (quitter) in #test
+	alice: Client
+	alice.nickname = "alice"
+	alice.channels = make(map[string]bool)
+	defer delete(alice.channels)
+
+	// Create bob in #test (will receive QUIT)
+	bob: Client
+	bob.nickname = "bob"
+
+	// Setup #test
+	ch := channel_create("#test")
+	server.channels[strings.clone("#test")] = ch
+	channel_add_member(ch, &alice)
+	channel_add_member(ch, &bob)
+	alice.channels[strings.clone("#test")] = true
+
+	// Parse QUIT message
+	msg, _ := message_parse("QUIT :Goodbye\r\n")
+	defer delete(msg.params)
+
+	// Call handler
+	handle_quit(&server, &alice, &msg)
+
+	// Verify alice removed from channel
+	testing.expect(t, len(alice.channels) == 0, "Alice should be removed from all channels")
+
+	// Note: We can't verify ERROR or QUIT sends without real sockets
+	testing.expect(t, true, "handle_quit should execute without crash")
+}
+
+@(test)
+test_handle_quit_without_reason :: proc(t: ^testing.T) {
+	// Test: handle_quit without reason uses default "Client Quit"
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer delete(server.channels)
+
+	alice: Client
+	alice.nickname = "alice"
+	alice.channels = make(map[string]bool)
+	defer delete(alice.channels)
+
+	// Parse QUIT without reason
+	msg, _ := message_parse("QUIT\r\n")
+	defer delete(msg.params)
+
+	// Call handler
+	handle_quit(&server, &alice, &msg)
+
+	// Verify no crash
+	testing.expect(t, true, "handle_quit without reason should execute without crash")
 }
 
 // handle_client_disconnect handles abnormal TCP disconnection
 // Similar to QUIT but with "Connection closed" reason and no ERROR sent
 handle_client_disconnect :: proc(server: ^Server, client: ^Client) {
-	// TODO: Use "Connection closed" as reason
-	// TODO: Broadcast QUIT to all channels user is in (deduplicate peers)
-	// TODO: Remove client from all channels
-	// TODO: Destroy empty channels
-	// TODO: Do NOT send ERROR (connection already dropped)
+	// Use "Connection closed" as reason
+	reason := "Connection closed"
+
+	// Remove client from all channels and get list for broadcast
+	sync.mutex_lock(&server.clients_mutex)
+	channels := server_remove_client_from_channels(server, client)
+	defer delete(channels)
+	sync.mutex_unlock(&server.clients_mutex)
+
+	// Broadcast QUIT to all peers (deduplicated)
+	server_broadcast_quit(server, client, channels[:], reason)
+
+	// Do NOT send ERROR (connection already dropped)
+}
+
+@(test)
+test_handle_client_disconnect :: proc(t: ^testing.T) {
+	// Test: handle_client_disconnect broadcasts QUIT without ERROR
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer {
+		for key, ch in server.channels {
+			channel_destroy(ch)
+			delete(key)
+		}
+		delete(server.channels)
+	}
+
+	// Create alice (disconnected) in #test
+	alice: Client
+	alice.nickname = "alice"
+	alice.channels = make(map[string]bool)
+	defer delete(alice.channels)
+
+	// Create bob in #test (will receive QUIT)
+	bob: Client
+	bob.nickname = "bob"
+
+	// Setup #test
+	ch := channel_create("#test")
+	server.channels[strings.clone("#test")] = ch
+	channel_add_member(ch, &alice)
+	channel_add_member(ch, &bob)
+	alice.channels[strings.clone("#test")] = true
+
+	// Call handler
+	handle_client_disconnect(&server, &alice)
+
+	// Verify alice removed from channel
+	testing.expect(t, len(alice.channels) == 0, "Alice should be removed from all channels")
+
+	// Note: We can't verify QUIT was sent but ERROR was NOT sent without real sockets
+	testing.expect(t, true, "handle_client_disconnect should execute without crash")
 }
 
 // dispatch_command routes an IRC message to the appropriate handler

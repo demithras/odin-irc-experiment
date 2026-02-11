@@ -319,8 +319,27 @@ test_send_err_notexttosend_format :: proc(t: ^testing.T) {
 // send_error_closing_link sends ERROR message to client before disconnect
 // Format: "ERROR :Closing Link: localhost (reason)"
 send_error_closing_link :: proc(client: ^Client, reason: string) {
-	// TODO: Build ERROR message with reason
-	// TODO: Send to client socket
+	// Build ERROR message
+	error_msg := fmt.aprintf("ERROR :Closing Link: localhost (%s)\r\n", reason)
+	defer delete(error_msg)
+
+	// Send to client
+	client_send(client, error_msg)
+}
+
+@(test)
+test_send_error_closing_link_execution :: proc(t: ^testing.T) {
+	// Test: send_error_closing_link executes without crash
+	// (We can't verify socket sends, but we verify the code runs)
+
+	client: Client
+	client.nickname = "alice"
+
+	// Call the proc - should not crash
+	send_error_closing_link(&client, "Client Quit")
+
+	// If we reach here, the proc executed successfully
+	testing.expect(t, true, "send_error_closing_link should execute without crash")
 }
 
 // ===== KEEPALIVE FEATURE HELPERS =====

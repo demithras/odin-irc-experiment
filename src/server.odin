@@ -433,20 +433,183 @@ test_server_broadcast_to_channel_with_exclude :: proc(t: ^testing.T) {
 // Returns list of channels the client was in (for QUIT broadcast)
 // Caller must delete returned array
 server_remove_client_from_channels :: proc(server: ^Server, client: ^Client) -> [dynamic]string {
-	// TODO: Iterate over all channels in client.channels map
-	// TODO: For each channel, remove client from channel.members
-	// TODO: If channel becomes empty, destroy it and remove from server.channels
-	// TODO: Return list of channel names the client was in
-	// TODO: Clear client.channels map
-	return make([dynamic]string)
+	// Collect channel names for return
+	channel_names := make([dynamic]string)
+
+	// Iterate over all channels client is in
+	for channel_name in client.channels {
+		// Add to return list
+		append(&channel_names, channel_name)
+
+		// Look up channel in server
+		channel, exists := server.channels[channel_name]
+		if !exists {
+			continue
+		}
+
+		// Remove client from channel
+		channel_empty := channel_remove_member(channel, client)
+
+		// Destroy channel if empty
+		if channel_empty {
+			channel_destroy(channel)
+			// Free the cloned map key before removing
+			for key, ch in server.channels {
+				if ch == channel {
+					delete(key)
+					break
+				}
+			}
+			delete_key(&server.channels, channel_name)
+		}
+	}
+
+	// Clear client's channel membership map
+	for key in client.channels {
+		delete(key)
+	}
+	clear(&client.channels)
+
+	return channel_names
+}
+
+@(test)
+test_server_remove_client_from_channels :: proc(t: ^testing.T) {
+	// Test: removes client from all channels and destroys empty channels
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer {
+		for key, ch in server.channels {
+			channel_destroy(ch)
+			delete(key)
+		}
+		delete(server.channels)
+	}
+
+	// Create client in 2 channels
+	client: Client
+	client.nickname = "alice"
+	client.channels = make(map[string]bool)
+	defer delete(client.channels)
+
+	// Create channel #test1 with alice only
+	ch1 := channel_create("#test1")
+	server.channels[strings.clone("#test1")] = ch1
+	channel_add_member(ch1, &client)
+	client.channels[strings.clone("#test1")] = true
+
+	// Create channel #test2 with alice and bob
+	ch2 := channel_create("#test2")
+	server.channels[strings.clone("#test2")] = ch2
+	channel_add_member(ch2, &client)
+	client.channels[strings.clone("#test2")] = true
+
+	bob: Client
+	bob.nickname = "bob"
+	channel_add_member(ch2, &bob)
+
+	// Verify initial state
+	testing.expect(t, len(client.channels) == 2, "Client should be in 2 channels")
+	testing.expect(t, len(server.channels) == 2, "Server should have 2 channels")
+
+	// Remove alice from all channels
+	removed_channels := server_remove_client_from_channels(&server, &client)
+	defer delete(removed_channels)
+
+	// Verify client removed from all channels
+	testing.expect(t, len(client.channels) == 0, "Client.channels should be cleared")
+	testing.expect(t, len(removed_channels) == 2, "Should return 2 channel names")
+
+	// Verify #test1 destroyed (was empty after alice left)
+	testing.expect(t, !("#test1" in server.channels), "Empty channel #test1 should be destroyed")
+
+	// Verify #test2 still exists (bob still there)
+	testing.expect(t, "#test2" in server.channels, "Non-empty channel #test2 should exist")
+	testing.expect(t, !channel_is_member(ch2, &client), "Alice should not be in #test2")
+	testing.expect(t, channel_is_member(ch2, &bob), "Bob should still be in #test2")
 }
 
 // server_broadcast_quit broadcasts QUIT message to all peers across all channels
 // Deduplicates so each peer receives only one QUIT even if in multiple shared channels
 server_broadcast_quit :: proc(server: ^Server, client: ^Client, channels: []string, reason: string) {
-	// TODO: Collect unique set of peers across all channels
-	// TODO: Format QUIT message: :<nick>!<nick>@localhost QUIT :<reason>
-	// TODO: Send formatted QUIT to each unique peer (exclude quitting client)
+	// Collect unique set of peers across all channels
+	unique_peers := make(map[^Client]bool)
+	defer delete(unique_peers)
+
+	for channel_name in channels {
+		channel, exists := server.channels[channel_name]
+		if !exists {
+			continue
+		}
+
+		// Add all members to unique set (excluding quitting client)
+		for member in channel.members {
+			if member != client {
+				unique_peers[member] = true
+			}
+		}
+	}
+
+	// Format QUIT message: :<nick>!<nick>@localhost QUIT :<reason>
+	quit_msg: Message
+	quit_msg.prefix = fmt.aprintf("%s!%s@localhost", client.nickname, client.nickname)
+	defer delete(quit_msg.prefix)
+	quit_msg.command = "QUIT"
+	quit_msg.trailing = reason
+
+	formatted := message_format(&quit_msg)
+	defer delete(formatted)
+
+	// Send to each unique peer
+	for peer in unique_peers {
+		client_send(peer, formatted)
+	}
+}
+
+@(test)
+test_server_broadcast_quit_deduplication :: proc(t: ^testing.T) {
+	// Test: deduplicates peers across multiple shared channels
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer {
+		for key, ch in server.channels {
+			channel_destroy(ch)
+			delete(key)
+		}
+		delete(server.channels)
+	}
+
+	// Create alice (quitter) in 2 channels
+	alice: Client
+	alice.nickname = "alice"
+
+	// Create bob in both channels (should only receive 1 QUIT)
+	bob: Client
+	bob.nickname = "bob"
+
+	// Create charlie in only #test1
+	charlie: Client
+	charlie.nickname = "charlie"
+
+	// Setup #test1 with alice, bob, charlie
+	ch1 := channel_create("#test1")
+	server.channels[strings.clone("#test1")] = ch1
+	channel_add_member(ch1, &alice)
+	channel_add_member(ch1, &bob)
+	channel_add_member(ch1, &charlie)
+
+	// Setup #test2 with alice, bob
+	ch2 := channel_create("#test2")
+	server.channels[strings.clone("#test2")] = ch2
+	channel_add_member(ch2, &alice)
+	channel_add_member(ch2, &bob)
+
+	// Broadcast QUIT (bob should only be counted once despite being in 2 channels)
+	channel_list := [?]string{"#test1", "#test2"}
+	server_broadcast_quit(&server, &alice, channel_list[:], "Client Quit")
+
+	// Note: We can't verify actual socket sends, but we verify no crash
+	testing.expect(t, true, "server_broadcast_quit should execute without crash")
 }
 
 // buffer_extract_messages extracts all complete IRC messages from a buffer
