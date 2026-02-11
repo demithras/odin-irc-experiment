@@ -846,7 +846,39 @@ class RealBackend(ServerBackend):
             bool: True if connection is closed
         """
         client = self.clients[client_name]
-        return client.socket is None or client.socket.fileno() == -1
+        if client.socket is None:
+            return True
+
+        # Check if socket file descriptor is invalid
+        try:
+            fd = client.socket.fileno()
+            if fd == -1:
+                return True
+        except OSError:
+            return True
+
+        # Attempt a non-blocking peek to detect server-side closure
+        import socket
+        client.socket.setblocking(False)
+        try:
+            data = client.socket.recv(1, socket.MSG_PEEK)
+            if len(data) == 0:
+                # Server closed connection (EOF)
+                return True
+        except BlockingIOError:
+            # No data available, connection still open
+            return False
+        except OSError:
+            # Connection error, socket is closed
+            return True
+        finally:
+            # Restore blocking mode
+            try:
+                client.socket.setblocking(True)
+            except OSError:
+                pass
+
+        return False
 
     def channel_exists(self, channel_name):
         """Check if a channel exists.
