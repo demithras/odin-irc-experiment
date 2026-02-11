@@ -1,0 +1,53 @@
+- # Stage 7 — Retro: Crash Fix #retro #crash-fix
+  type:: retro
+  feature:: crash-fix
+  stage:: S7
+  bead:: irc-udf
+  date:: 2026-02-11
+  - ## Summary
+    - P0 server crash (double-free after ~19 connect/join/quit cycles) fixed via full S2-S6 pipeline
+    - Root cause: use-after-free in map key cleanup — `delete(key)` then `delete_key(&map, ...)` reads freed memory
+    - Same bug existed in TWO locations: `server_remove_client_from_channels` AND `handle_part`
+    - Fix: reorder to `delete_key` first (while key is valid), then `delete(key)`
+    - Also fixed: returned channel_names array now contains cloned strings (not dangling slices)
+  - ## Pipeline Execution Stats
+    - **Stages**: S2 → S3 → S4 → S5 → S6 (S7 = this retro)
+    - **S2**: 1 new BDD scenario, 4 new step defs, 38K tokens
+    - **S3**: Root cause analysis (Opus direct, not delegated), ~5K tokens
+    - **S4**: Contract (Opus direct), ~3K tokens
+    - **S5**: TDD fix (Sonnet agent), 44K tokens, 70 Odin tests pass
+    - **S6**: Integration (Opus orchestrated), 63/63 BDD scenarios pass
+    - **Total S5 agent tokens**: 44K (compare to Disconnection S5: 275K — 6x cheaper)
+    - **Bug fix rounds**: 0 (fix worked first try!)
+  - ## Why This Bug Fix Was Cheap
+    - **Precise root cause from S3**: The analysis traced every alloc/dealloc path before any code was written
+    - **Clear contract from S4**: S5 agent had exact instructions — which lines, which pattern, which files
+    - **Validates lesson**: "Precise bug prompts cut fix cost 3x" (from Disconnection retro) — here it was 6x
+  - ## Hypothesis Evidence Update
+    - **H1 — Idiomatic Odin**: NEW EVIDENCE — Map key lifetime is a distinct bug class from string slice lifetime. The `delete(key)` then `delete_key(&map, ...)` pattern is Odin-specific (maps use keys by reference, not by value). Proactive audits should include "map key free ordering" in addition to "string slice lifetime".
+    - **H2 — Pipeline Trust**: POSITIVE EVIDENCE — Full pipeline (S2-S6) worked smoothly for bug fix. S3 root cause analysis was critical — without it, S5 would have been vague and expensive. Pipeline adapted well from "new feature" to "bug fix" mode.
+    - **H3 — Logseq Traceability**: MAINTAINED — 5 pages created (S2 log, S3 root cause, S4 contract, S5 log, S6 summary), all cross-linked.
+  - ## Learnings
+    - **Map key free ordering**: In Odin, `delete_key(&map, key)` must come BEFORE `delete(key_string)` because `delete_key` hashes/compares keys during lookup. This is NOT the same as string slice lifetime — it's about the map's internal lookup mechanism.
+    - **Same bug in multiple locations**: The PART handler had the identical pattern. S3 analysis caught both; without S3, the S5 fix might have missed handle_part.
+    - **S3 is high-ROI for bug fixes**: Root cause analysis (S3) cost ~5K tokens. It saved potentially 200K+ tokens of S5 debugging (based on Disconnection experience where vague prompts cost 113K vs precise prompts at 75K).
+    - **Callers must update when return semantics change**: Changing `server_remove_client_from_channels` to clone return strings required updating ALL callers (handle_quit, handle_client_disconnect, 2 tests). Missed the `test_server_broadcast_quit_before_removal` test initially — caught by Odin's leak detector.
+    - **Odin's memory tracking is excellent**: The WARN leak detector caught the missed caller update immediately. This is a strong feature of Odin's test infrastructure.
+  - ## Pipeline Bug Trend (Updated)
+    - Connection: 1 bug (S6)
+    - Channels: 3 bugs (S6)
+    - Messaging: 1 bug (S6)
+    - Keepalive: 0 bugs
+    - Disconnection: 2 bugs (1 ordering, 1 test infra)
+    - **Crash Fix: 0 S6 bugs** (fix worked first try)
+  - ## Test Counts (Updated)
+    - Odin unit tests: 70 (was 69)
+    - Python unit tests: 68 (unchanged)
+    - BDD scenarios: 34 total (was 33) — 7 Connection + 7 Channels + 8 Messaging + 5 Keepalive + 7 Disconnection
+    - Integration scenarios: 63 (was 62)
+  - ## Links
+    - Root cause: [[Log — S3 Root Cause: Crash Fix]]
+    - Contract: [[Stage 4 — Contract: Crash Fix]]
+    - S5 fix: [[Log — S5 Implementation: Crash Fix]]
+    - S6 results: [[Stage 6 — Integration: Crash Fix]]
+    - Exploratory testing where crash was found: [[Exploratory Testing — MCP Session 1]]

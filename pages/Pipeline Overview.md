@@ -50,6 +50,13 @@
       - `irc-8g7` S5 Implementation — ✅ complete (5 TDD cycles initial + 2 bug fix rounds, 69 Odin tests, string audit ✅)
       - `irc-fd0` S6 Integration — ✅ complete (6/6 scenarios pass, 62/62 full regression, 1 ordering bug + 1 test infra bug)
       - `irc-j60` S7 Retro — ✅ complete (3 protocol improvements: S6 diagnostic protocol, S5 bug prompt format, ordering bug docs)
+    - **Bug Fix: Crash (Double-Free)** `irc-udf`
+      - S2 BDD Scenario — ✅ complete (1 stress scenario: 20 connect-join-quit cycles)
+      - S3 Root Cause — ✅ complete (use-after-free in map key cleanup, same bug in 2 locations)
+      - S4 Contract — ✅ complete (4 clauses: no read-after-free, valid return strings, single-owner, safe client_destroy)
+      - S5 TDD Fix — ✅ complete (reorder delete_key before delete(key), clone return strings, 70 Odin tests)
+      - S6 Integration — ✅ complete (63/63 scenarios pass, 0 S6 bugs)
+      - S7 Retro — ✅ complete (map key ordering = new bug class, S3 high-ROI for bug fixes)
   - **Agent Files** (`.claude/agents/`)
     - `stage-2-keyword-tdd.md` — strict TDD protocol for step definitions
     - `stage-3-architecture.md` — Odin skeleton design
