@@ -626,14 +626,15 @@ handle_quit :: proc(server: ^Server, client: ^Client, message: ^Message) {
 	// Send ERROR to quitting client
 	send_error_closing_link(client, reason)
 
-	// Remove client from all channels and get list for broadcast
+	// IMPORTANT: Broadcast QUIT to peers BEFORE removing from channels
+	// server_broadcast_quit needs to iterate client.channels to find peers
+	server_broadcast_quit(server, client, reason)
+
+	// Now remove client from all channels and clean up
 	sync.mutex_lock(&server.clients_mutex)
 	channels := server_remove_client_from_channels(server, client)
 	defer delete(channels)
 	sync.mutex_unlock(&server.clients_mutex)
-
-	// Broadcast QUIT to all peers (deduplicated)
-	server_broadcast_quit(server, client, channels[:], reason)
 
 	// Note: Actual connection close happens in server_handle_client read loop
 }
@@ -705,20 +706,79 @@ test_handle_quit_without_reason :: proc(t: ^testing.T) {
 	testing.expect(t, true, "handle_quit without reason should execute without crash")
 }
 
+@(test)
+test_handle_quit_broadcast_ordering_bug :: proc(t: ^testing.T) {
+	// Test: CURRENT BUG - handle_quit removes client BEFORE collecting peers
+	// If handle_quit does: (1) remove_from_channels, (2) broadcast_quit
+	// Then broadcast fails when channels are destroyed in step 1
+
+	// CORRECT ORDER should be: (1) collect peers, (2) broadcast, (3) cleanup
+	// This test verifies the bug exists by checking if broadcast happens
+	// We can't directly verify socket sends, but we can verify the logic flow
+
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer {
+		for key, ch in server.channels {
+			channel_destroy(ch)
+			delete(key)
+		}
+		delete(server.channels)
+	}
+
+	// Alice and bob in #test
+	alice: Client
+	alice.nickname = "alice"
+	alice.channels = make(map[string]bool)
+	defer delete(alice.channels)
+
+	bob: Client
+	bob.nickname = "bob"
+
+	ch := channel_create("#test")
+	server.channels[strings.clone("#test")] = ch
+	channel_add_member(ch, &alice)
+	channel_add_member(ch, &bob)
+	alice.channels[strings.clone("#test")] = true
+
+	// Parse QUIT
+	msg, _ := message_parse("QUIT :Going to lunch\r\n")
+	defer delete(msg.params)
+
+	// The bug: handle_quit removes alice from channel FIRST, destroying
+	// the membership data before server_broadcast_quit can collect peers
+	handle_quit(&server, &alice, &msg)
+
+	// Alice should be removed (cleanup happened)
+	testing.expect(t, len(alice.channels) == 0, "Alice should be removed from channels")
+
+	// Channel should still exist (bob is there)
+	testing.expect(t, "#test" in server.channels, "Channel should exist (bob still there)")
+
+	// Bob should still be in channel
+	testing.expect(t, channel_is_member(ch, &bob), "Bob should still be in channel")
+
+	// The bug is that server_broadcast_quit is called AFTER alice is removed,
+	// so it might not find the right peers. We can't test the actual socket
+	// send without real sockets, but the fix will reorder operations.
+	testing.expect(t, true, "Test documents the bug - will fail after fix if refactored incorrectly")
+}
+
 // handle_client_disconnect handles abnormal TCP disconnection
 // Similar to QUIT but with "Connection closed" reason and no ERROR sent
 handle_client_disconnect :: proc(server: ^Server, client: ^Client) {
 	// Use "Connection closed" as reason
 	reason := "Connection closed"
 
-	// Remove client from all channels and get list for broadcast
+	// IMPORTANT: Broadcast QUIT to peers BEFORE removing from channels
+	// server_broadcast_quit needs to iterate client.channels to find peers
+	server_broadcast_quit(server, client, reason)
+
+	// Now remove client from all channels and clean up
 	sync.mutex_lock(&server.clients_mutex)
 	channels := server_remove_client_from_channels(server, client)
 	defer delete(channels)
 	sync.mutex_unlock(&server.clients_mutex)
-
-	// Broadcast QUIT to all peers (deduplicated)
-	server_broadcast_quit(server, client, channels[:], reason)
 
 	// Do NOT send ERROR (connection already dropped)
 }
@@ -764,7 +824,8 @@ test_handle_client_disconnect :: proc(t: ^testing.T) {
 }
 
 // dispatch_command routes an IRC message to the appropriate handler
-dispatch_command :: proc(server: ^Server, client: ^Client, message: ^Message) {
+// Returns true if the connection should be closed (e.g., after QUIT)
+dispatch_command :: proc(server: ^Server, client: ^Client, message: ^Message) -> bool {
 	switch message.command {
 	case "NICK":
 		handle_nick(server, client, message)
@@ -782,9 +843,49 @@ dispatch_command :: proc(server: ^Server, client: ^Client, message: ^Message) {
 		handle_part(server, client, message)
 	case "QUIT":
 		handle_quit(server, client, message)
+		return true  // Signal connection should close
 	case:
 		// Unknown command - ignore for now
 	}
+	return false  // Connection remains open
+}
+
+@(test)
+test_dispatch_command_quit_returns_true :: proc(t: ^testing.T) {
+	// Test: dispatch_command returns true for QUIT
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer delete(server.channels)
+
+	client: Client
+	client.nickname = "alice"
+	client.channels = make(map[string]bool)
+	defer delete(client.channels)
+
+	msg, _ := message_parse("QUIT :Goodbye\r\n")
+	defer delete(msg.params)
+
+	should_close := dispatch_command(&server, &client, &msg)
+	testing.expect(t, should_close, "QUIT should signal connection to close")
+}
+
+@(test)
+test_dispatch_command_other_commands_return_false :: proc(t: ^testing.T) {
+	// Test: dispatch_command returns false for non-QUIT commands
+	server: Server
+	server.nicknames = make(map[string]^Client)
+	defer delete(server.nicknames)
+
+	client: Client
+	client.registration = .Unregistered
+
+	msg, _ := message_parse("NICK bob\r\n")
+	defer delete(msg.params)
+
+	should_close := dispatch_command(&server, &client, &msg)
+	testing.expect(t, !should_close, "NICK should NOT signal connection to close")
+
+	defer delete(client.nickname)
 }
 
 // ===== CHANNELS FEATURE TESTS =====

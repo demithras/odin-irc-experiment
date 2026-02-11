@@ -153,6 +153,7 @@ server_handle_client :: proc(server: ^Server, socket: net.TCP_Socket) {
 		defer delete(messages)
 
 		// Process each complete message
+		should_close := false
 		for msg_str in messages {
 			msg, ok := message_parse(msg_str)
 			if !ok {
@@ -161,7 +162,15 @@ server_handle_client :: proc(server: ^Server, socket: net.TCP_Socket) {
 			defer message_destroy(&msg)
 
 			// Dispatch to handler
-			dispatch_command(server, client, &msg)
+			if dispatch_command(server, client, &msg) {
+				should_close = true
+				break  // Exit message loop after QUIT
+			}
+		}
+
+		// If QUIT was received, exit read loop
+		if should_close {
+			break
 		}
 
 		// Keep only the partial message for next iteration
@@ -531,12 +540,15 @@ test_server_remove_client_from_channels :: proc(t: ^testing.T) {
 
 // server_broadcast_quit broadcasts QUIT message to all peers across all channels
 // Deduplicates so each peer receives only one QUIT even if in multiple shared channels
-server_broadcast_quit :: proc(server: ^Server, client: ^Client, channels: []string, reason: string) {
-	// Collect unique set of peers across all channels
+// Caller must NOT have already removed client from channels - this proc collects peers
+server_broadcast_quit :: proc(server: ^Server, client: ^Client, reason: string) {
+	// Collect unique set of peers across all channels client is in
 	unique_peers := make(map[^Client]bool)
 	defer delete(unique_peers)
 
-	for channel_name in channels {
+	// Lock mutex to safely access client.channels and server.channels
+	sync.mutex_lock(&server.clients_mutex)
+	for channel_name in client.channels {
 		channel, exists := server.channels[channel_name]
 		if !exists {
 			continue
@@ -549,6 +561,7 @@ server_broadcast_quit :: proc(server: ^Server, client: ^Client, channels: []stri
 			}
 		}
 	}
+	sync.mutex_unlock(&server.clients_mutex)
 
 	// Format QUIT message: :<nick>!<nick>@localhost QUIT :<reason>
 	quit_msg: Message
@@ -582,6 +595,8 @@ test_server_broadcast_quit_deduplication :: proc(t: ^testing.T) {
 	// Create alice (quitter) in 2 channels
 	alice: Client
 	alice.nickname = "alice"
+	alice.channels = make(map[string]bool)
+	defer delete(alice.channels)
 
 	// Create bob in both channels (should only receive 1 QUIT)
 	bob: Client
@@ -597,19 +612,69 @@ test_server_broadcast_quit_deduplication :: proc(t: ^testing.T) {
 	channel_add_member(ch1, &alice)
 	channel_add_member(ch1, &bob)
 	channel_add_member(ch1, &charlie)
+	alice.channels[strings.clone("#test1")] = true
 
 	// Setup #test2 with alice, bob
 	ch2 := channel_create("#test2")
 	server.channels[strings.clone("#test2")] = ch2
 	channel_add_member(ch2, &alice)
 	channel_add_member(ch2, &bob)
+	alice.channels[strings.clone("#test2")] = true
 
 	// Broadcast QUIT (bob should only be counted once despite being in 2 channels)
-	channel_list := [?]string{"#test1", "#test2"}
-	server_broadcast_quit(&server, &alice, channel_list[:], "Client Quit")
+	server_broadcast_quit(&server, &alice, "Client Quit")
 
 	// Note: We can't verify actual socket sends, but we verify no crash
 	testing.expect(t, true, "server_broadcast_quit should execute without crash")
+
+	// Cleanup alice's channel keys
+	for key in alice.channels {
+		delete(key)
+	}
+}
+
+@(test)
+test_server_broadcast_quit_before_removal :: proc(t: ^testing.T) {
+	// Test: server_broadcast_quit works when called BEFORE removing from channels
+	// This is the FIX: broadcast collects peers from client.channels before cleanup
+	server: Server
+	server.channels = make(map[string]^Channel)
+	defer {
+		for key, ch in server.channels {
+			channel_destroy(ch)
+			delete(key)
+		}
+		delete(server.channels)
+	}
+
+	// Create alice and bob in #test
+	alice: Client
+	alice.nickname = "alice"
+	alice.channels = make(map[string]bool)
+	defer delete(alice.channels)
+
+	bob: Client
+	bob.nickname = "bob"
+
+	// Setup #test with both users
+	ch := channel_create("#test")
+	server.channels[strings.clone("#test")] = ch
+	channel_add_member(ch, &alice)
+	channel_add_member(ch, &bob)
+	alice.channels[strings.clone("#test")] = true
+
+	// CORRECT ORDER: Broadcast BEFORE removing from channels
+	server_broadcast_quit(&server, &alice, "Client Quit")
+
+	// Now remove alice (this is the cleanup step)
+	removed_channels := server_remove_client_from_channels(&server, &alice)
+	defer delete(removed_channels)
+
+	// Bob should still be in channel (alice removed)
+	testing.expect(t, "#test" in server.channels, "Channel should still exist (bob is there)")
+	testing.expect(t, channel_is_member(ch, &bob), "Bob should still be in channel")
+	testing.expect(t, !channel_is_member(ch, &alice), "Alice should be removed from channel")
+	testing.expect(t, len(alice.channels) == 0, "Alice.channels should be cleared")
 }
 
 // buffer_extract_messages extracts all complete IRC messages from a buffer
