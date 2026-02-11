@@ -111,6 +111,18 @@ def test_invalid_nickname_format(irc_server):
         print(f"Test 3 failed to receive message: {e}")
         raise
 
+    # Test 4: Nickname with special characters (RFC 2812 violation)
+    client.messages = []
+    client.send_nick("nick!user")
+    time.sleep(0.1)
+    try:
+        msg4 = client.receive_message()
+        print(f"Test 4 (special chars): {msg4}")
+        assert client.has_reply_code("432"), f"Expected 432 for nickname with !: {client.messages}"
+    except Exception as e:
+        print(f"Test 4 failed to receive message: {e}")
+        raise
+
     client.socket.close()
 
 
