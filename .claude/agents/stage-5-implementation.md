@@ -85,6 +85,8 @@ For each proc in the skeleton:
 
 3. **REFACTOR**: Clean up, run tests again
 
+**Important Note on Ordering Bugs**: Unit tests may PASS even if proc call ORDER is wrong. Example: `handle_quit` calling `broadcast_quit()` AFTER `remove_from_channels()` may pass unit tests (if mocked) but fail integration (if broadcast needs live channel state). Integration tests (S6) will catch ordering bugs that unit tests miss. When writing multi-step procs, consider proc call order carefully.
+
 ## Output
 
 - `src/*.odin` with filled proc bodies + `@(test)` tests

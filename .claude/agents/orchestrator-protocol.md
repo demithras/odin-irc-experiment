@@ -167,6 +167,34 @@ The agent returns a summary. You decide what to do with it.
 
 ---
 
+## Routing S6 Bugs to S5 — Prompt Format
+
+When S6 integration tests fail and you need to route a bug back to S5 for fixing, include PRECISE symptom data in the S5 prompt. Do NOT just say "scenarios fail" — provide actual test output.
+
+**Bad prompt** (vague):
+```
+Fix QUIT handler — integration tests are failing.
+```
+
+**Good prompt** (precise symptoms):
+```
+Fix QUIT handler — integration test shows:
+- SYMPTOM: Alice sends QUIT → server sends ERROR to Alice ✓
+- SYMPTOM: Alice sends QUIT → server should broadcast to Bob ✗ (Bob receives nothing)
+- Test output: Bob's message buffer = [RPL_WELCOME, RPL_YOURHOST, JOIN, NAMES] (no QUIT)
+
+Diagnosis needed: Why does QUIT send ERROR but not broadcast?
+```
+
+**Why this matters**: S5 round 1 in Disconnection got vague prompt, fixed wrong things (dispatch return value, mutex). S5 round 2 got precise symptoms ("ERROR works, broadcast doesn't"), found root cause immediately (ordering bug).
+
+**What to include**:
+1. Which behaviors PASS (✓) vs FAIL (✗)
+2. Actual test output (e.g., message buffers, assertion failures)
+3. Diagnostic question (guide S5 toward root cause)
+
+---
+
 ## Verification Checklist
 
 Before closing any bead, verify:

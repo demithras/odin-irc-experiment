@@ -4,11 +4,11 @@
   hypotheses:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
   - **Hypotheses Under Test**
     - [[H1 — Idiomatic Odin]]: Agentic architecture → good code in unfamiliar language
-      evidence:: **POSITIVE WITH CONSTRAINTS** — Keepalive: Zero bugs after pre-feature string lifetime audit (SES-20260209-02); agent writes idiomatic code when skeleton-only S3 + TDD S5 + systematic audits applied; constraint: requires proactive audits for string lifetime, connection cleanup, etc.; 4 prior string bugs (irc-qhr, irc-zfb, irc-p45, irc-qo0) found BEFORE audit, zero bugs AFTER audit
+      evidence:: **POSITIVE WITH CONSTRAINTS** — Disconnection: Zero string bugs after audit (Part A + Part B clean); new bug class found: ordering bugs (unit tests pass, integration fails); constraint: requires audits for string lifetime AND integration testing for proc call ordering; bug progression: 4 string bugs found before audits, 0 string bugs after audits, 1 ordering bug (Disconnection)
     - [[H2 — Pipeline Trust]]: Full BDD→TDD pipeline → trustable to AI agents
-      evidence:: **VALIDATED — PIPELINE MATURE** — Keepalive: First zero-bug S6 in project history (5/5 scenarios, 49/49 full regression); all 4 Messaging retro improvements validated (S3 skeleton 2/2, S4 verification 2/2, S5 audit 2/2, immediate commits 2/2); pipeline trustable for autonomous execution; maturity indicators: protocols work when both prescribed AND verified; pre-feature audits prevent bug classes
+      evidence:: **VALIDATED FOR CORRECTNESS, FRICTION FOR DIAGNOSIS** — Disconnection: Pipeline converges to correct solution (62/62 PASS eventually) but needed 3 rounds (S5: 275K tokens, S6: 195K tokens vs Keepalive: ~180K total); agents cannot reliably distinguish server bugs from test infrastructure bugs; orchestrator violated protocol (Entry 11) to manually diagnose; bug progression: Connection (1), Channels (3), Messaging (1), Keepalive (0), Disconnection (1 ordering + 1 test infra); conclusion: trustable for correctness, NOT trustable for autonomous diagnosis
     - [[H3 — Logseq Traceability]]: Agents → meaningful Logseq traceability graph
-      evidence:: **POSITIVE — PATTERN HOLDS** — All 6 Keepalive stages produced persistent logs (detail + summary); pattern established across 3 features (Channels, Messaging, Keepalive); traceability consistent when agents create files directly; all logs in pages/ (Entry 14 migration complete)
+      evidence:: **POSITIVE — PATTERN HOLDS** — All 6 Disconnection stages produced persistent logs (detail + summary); pattern validated across all 5 features; traceability maintained even during multi-round debugging (S5 had 3 rounds, all logged); all logs in pages/ (Entry 14 migration complete)
   - **Completed Stages (All Features)**
     - [[Stage 0 — Interview]] #stage/0
       status:: completed
@@ -43,7 +43,13 @@
       - `irc-pyt` S5 Implementation — ✅ complete (3 TDD cycles, 5 new tests, string audit ✅)
       - `irc-ism` S6 Integration — ✅ complete (5/5 scenarios pass, 49/49 full regression, 0 bugs)
       - `irc-nzs` S7 Retro — ✅ complete (zero bugs, pipeline mature, no protocol changes)
-    - **Feature: Disconnection** `irc-zpw` — waiting
+    - **Feature: Disconnection** `irc-zpw`
+      - `irc-0xb` S2 Keyword TDD — ✅ complete (7 TDD cycles, 9 new unit tests, 6 BDD scenarios)
+      - `irc-rp3` S3 Architecture — ✅ complete (skeleton-only ✅, 8 decisions, 5 procs)
+      - `irc-95i` S4 Contract — ✅ complete (6 clauses, skeleton verified ✅, no gaps)
+      - `irc-8g7` S5 Implementation — ✅ complete (5 TDD cycles initial + 2 bug fix rounds, 69 Odin tests, string audit ✅)
+      - `irc-fd0` S6 Integration — ✅ complete (6/6 scenarios pass, 62/62 full regression, 1 ordering bug + 1 test infra bug)
+      - `irc-j60` S7 Retro — ✅ complete (3 protocol improvements: S6 diagnostic protocol, S5 bug prompt format, ordering bug docs)
   - **Agent Files** (`.claude/agents/`)
     - `stage-2-keyword-tdd.md` — strict TDD protocol for step definitions
     - `stage-3-architecture.md` — Odin skeleton design

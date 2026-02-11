@@ -73,6 +73,33 @@ Do NOT place files in `logs/` — ALL pages go in `pages/`.
 - Determine if fix is needed in Odin code or Python test expectations
 - **Do NOT modify `src/` files** — report findings only
 
+## Diagnostic Protocol — REQUIRED Before Reporting Server Bugs
+
+When integration tests fail, do NOT immediately conclude "server bug". Follow this diagnostic protocol:
+
+1. **Write a minimal Python smoke test** to isolate the bug source:
+   - Test specific server behavior in isolation (e.g., "does QUIT send ERROR?")
+   - Use `IRCClient` directly, not full BDD scenarios
+   - Example: If broadcast fails, test that QUIT sends ERROR vs that QUIT broadcasts to peers separately
+   - Save smoke test as `debug_<feature>_<symptom>.py` in `tests/`
+
+2. **Run the smoke test** and analyze results:
+   - If smoke test PASSES but BDD scenario FAILS → likely test infrastructure bug (timing, socket handling, etc.)
+   - If smoke test FAILS → likely server bug, proceed to report
+
+3. **Check test infrastructure** before blaming server:
+   - Verify socket operations (shutdown vs close, recv timeout, blocking behavior)
+   - Verify timing assumptions (sleep durations, polling intervals)
+   - Verify RealBackend methods match contract expectations
+
+4. **Only after smoke test isolation**, report findings with:
+   - Smoke test results (pass/fail for each isolated behavior)
+   - Determination: "server bug" or "test infrastructure bug"
+   - If server bug → follow "Rules for Odin Bugs" below
+   - If test bug → fix `tests/server_backend.py` or step definitions directly (S6 CAN modify test code)
+
+**Rationale**: S6 agents historically jump to "server bug" conclusions without verification, causing wasted S5 cycles. Smoke tests prevent false diagnoses.
+
 ## Rules for Odin Bugs Found in Integration
 
 **S6 NEVER fixes Odin bugs.** All Odin bugs are routed back to S5 for proper TDD.

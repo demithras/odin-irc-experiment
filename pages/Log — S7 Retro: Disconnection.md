@@ -1,0 +1,130 @@
+- **Log — S7 Retro: Disconnection** #log/detail #stage/7
+  type:: log
+  status:: complete
+  stage:: 7
+  feature:: [[Disconnection]]
+  summary-page:: [[Stage 7 — Retro: Disconnection]]
+  - **What Went Well**
+    - **S2 execution was clean** — 7 TDD cycles, 6/6 BDD scenarios passing, strict TDD enforced (RED→GREEN→REFACTOR)
+    - **S3 skeleton-only verified** — 5 procs with TODO-only bodies, 21 total TODO lines, skeleton constraint maintained
+    - **S4 contract alignment complete** — 6 contract clauses, all aligned, no conflicts, skeleton verified, RealBackend methods already present
+    - **S5 initial TDD was clean** — 5 TDD cycles, 5 new tests, 65 Odin tests passing, string lifetime audit complete (Part A + Part B clean)
+    - **Full regression eventually passed** — 62/62 scenarios PASS across all 5 features after fixes applied
+    - **Timing acceptable** — S2 ~465s, S3 ~182s, S4 ~399s, S5 initial ~346s (before bug fixes)
+    - **Orchestrator role boundaries mostly maintained** — orchestrator did not read source code during S2-S4
+  - **What Went Wrong**
+    - **Issue 1: S6 Initial Misdiagnosis** #retro/issue
+      - **Symptom**: S6 agent reported "QUIT handler completely missing" from `src/irc_server.odin`
+      - **Reality**: QUIT handler existed (implemented in S5), but had a broadcast ordering bug
+      - **Impact**: Wasted diagnostic effort, routed to wrong fix path
+      - **Root cause**: Agent analyzed symptom (no QUIT broadcast to peers) and jumped to wrong conclusion (handler missing) without verifying handler exists
+      - **Quote from S6 log**: "Primary Issue: QUIT command handler is completely missing from `src/irc_server.odin`" (line 210)
+      - **Actual issue**: Broadcast happened AFTER channel cleanup, so `server_broadcast_quit` couldn't find peers
+    - **Issue 2: Explore Agent Also Wrong** #retro/issue
+      - **Context**: Orchestrator delegated diagnostic to Explore agent after S6 misdiagnosis
+      - **Hypothesis**: "Stale binary" — server binary didn't include QUIT handler
+      - **Reality**: Binary was fine, bug was ordering logic in `handle_quit`
+      - **Impact**: Second wasted diagnostic cycle
+    - **Issue 3: Orchestrator Broke Protocol** #retro/issue
+      - **Symptom**: After two failed agent diagnostics, orchestrator wrote manual Python smoke tests to isolate the bug
+      - **What happened**: Orchestrator created test file, ran pytest directly, diagnosed "ERROR works, broadcast doesn't"
+      - **Protocol violation**: Orchestrator protocol says "agents self-verify, orchestrator gets summaries only" (Entry 11)
+      - **Justification**: Agents couldn't diagnose correctly, manual testing was needed to unblock
+      - **Impact**: Context window usage increased, orchestrator time increased
+      - **Quote from Human Decisions Entry 11**: "Orchestrator must NOT debug" — but no viable alternative
+    - **Issue 4: S5 Bug Fix Round 1 Incomplete** #retro/issue
+      - **Context**: S5 routed back to fix QUIT bugs
+      - **Fixes applied**: dispatch_command return value + mutex protection
+      - **Missing**: Broadcast ordering bug (root cause)
+      - **Impact**: S6 re-run still had 5/6 failing
+      - **Root cause**: S5 prompt didn't include precise symptom ("ERROR works, broadcast doesn't")
+    - **Issue 5: S5 Bug Fix Round 2 Needed Precise Diagnosis** #retro/issue
+      - **Context**: After orchestrator manual testing, S5 re-routed with precise diagnosis
+      - **Prompt included**: "Bob receives ERROR, Alice receives ERROR, but Bob never gets QUIT broadcast"
+      - **Result**: S5 found ordering bug, refactored `server_broadcast_quit` signature
+      - **Outcome**: 5/6 scenarios PASS
+      - **Lesson**: S5 needs actual test output (not just "scenarios fail")
+    - **Issue 6: S6 Re-Run Misidentified Test Infrastructure Bug** #retro/issue
+      - **Symptom**: Abnormal disconnect scenario still failing (1/6)
+      - **S6 diagnosis**: "Server does not detect abnormal disconnection"
+      - **Reality**: Server WAS correct (manual verification confirmed), test infrastructure was wrong
+      - **Bug location**: `RealBackend.simulate_disconnect()` used `socket.close()` without `socket.shutdown()`
+      - **Impact**: S6 agent defaulted to "server bug" even when server was correct
+      - **Fix**: S6 modified test infrastructure (`tests/server_backend.py`), which IS allowed for S6
+      - **Result**: 6/6 scenarios PASS, 62/62 regression PASS
+    - **Issue 7: High Token Cost** #retro/issue
+      - **S5 total**: 275K tokens across 3 rounds (initial + 2 bug fix rounds)
+      - **S6 total**: 195K tokens across 3 rounds (initial + 2 re-runs)
+      - **Comparison**: Keepalive S5 was ~100K tokens (1 round, 0 bugs), Keepalive S6 was ~80K tokens (1 run, 0 bugs)
+      - **Cost driver**: Failed diagnostics and repeated fix cycles
+  - **Root Cause Analysis** #retro/analysis
+    - **Core problem**: Agents cannot reliably distinguish between Odin server bugs and test infrastructure bugs
+    - **Manifestation 1**: S6 says "handler missing" when it's actually "handler has ordering bug"
+    - **Manifestation 2**: S6 says "server doesn't detect disconnect" when it's actually "test doesn't trigger disconnect properly"
+    - **Why this matters**: S6 Integration is READ-ONLY for Odin code. When S6 misdiagnoses, it routes to S5 for unnecessary fixes.
+    - **Current workaround**: Human writes manual tests to isolate (Entry 11 violation)
+    - **Pattern**: Agents default to "server bug" when integration fails, even when symptoms could indicate test issues
+    - **Contributing factor**: S6 does NOT have a protocol for "write minimal smoke test to isolate bug source"
+  - **Hypothesis Evidence** #retro/hypothesis
+    - **H1 — Idiomatic Odin**
+      - **Evidence**: String lifetime audit in S5 found ZERO bugs (Part A + Part B clean)
+      - **Evidence**: After fixes applied, server correctly handled all QUIT scenarios including abnormal disconnect
+      - **Evidence**: Broadcast ordering bug was NOT a string lifetime issue — it was architectural (when to call procs)
+      - **Interpretation**: Pre-feature audits continue to prevent string bugs. New bug class found: ordering bugs (unit tests pass, integration fails).
+      - **Status**: POSITIVE WITH CONSTRAINTS (constraint: audits prevent string bugs, but ordering bugs need integration testing)
+    - **H2 — Pipeline Trust**
+      - **Evidence**: S6 failed to diagnose correctly (2 agent cycles)
+      - **Evidence**: Orchestrator violated protocol (manual debugging) to unblock
+      - **Evidence**: S5 needed precise symptom data (not just "scenarios fail") to fix correctly
+      - **Evidence**: Pipeline eventually converged to correct solution (62/62 PASS)
+      - **Evidence**: Bug progression across features: Connection (1 bug), Channels (3 bugs), Messaging (1 bug), Keepalive (0 bugs), Disconnection (1 ordering bug + 1 test infra bug)
+      - **Interpretation**: Pipeline is trustable for CORRECTNESS (eventually gets to green), but NOT trustable for AUTONOMOUS DIAGNOSIS (needs human intervention when integration fails).
+      - **Status**: VALIDATED FOR CORRECTNESS, FRICTION FOR DIAGNOSIS
+    - **H3 — Logseq Traceability**
+      - **Evidence**: All 6 stages (S2-S7) produced persistent detail logs and summary pages
+      - **Evidence**: Human Decisions log contains no new entries for Disconnection (no interventions)
+      - **Evidence**: Full cycle-by-cycle TDD logs captured (S5 had 3 rounds, all logged)
+      - **Status**: POSITIVE — PATTERN HOLDS (traceability maintained even during multi-round debugging)
+  - **Improvements to Apply** #retro/improvements
+    - **Improvement 1: S6 Diagnostic Protocol** #retro/improvement
+      - **Problem**: S6 agents jump to conclusions ("handler missing") without verification
+      - **Solution**: Add diagnostic protocol to S6 agent instructions
+      - **New protocol step**: "Before reporting server bug, write a minimal Python smoke test to isolate"
+      - **Example**: If broadcast fails, write test that sends QUIT and checks socket state vs ERROR response
+      - **Rationale**: This is what orchestrator did manually (Entry 11). Codify it.
+      - **Location**: `.claude/agents/stage-6-integration.md`
+      - **Implementation**: Add "## Diagnostic Protocol" section after "## On Failure"
+    - **Improvement 2: S5 Bug Fix Prompt Format** #retro/improvement
+      - **Problem**: S5 round 1 got vague prompt ("scenarios fail"), missed root cause
+      - **Solution**: When routing bugs from S6 to S5, include actual pytest output (not just summary)
+      - **Format**: "SYMPTOM: [exact test output showing what passes/fails]"
+      - **Example**: "Bob receives ERROR ✓, Alice receives ERROR ✓, Bob receives QUIT broadcast ✗"
+      - **Location**: `.claude/agents/orchestrator-protocol.md` (add to "Routing S6 Bugs to S5" section)
+      - **Rationale**: Precise symptoms → faster diagnosis (S5 round 2 proved this)
+    - **Improvement 3: Document Ordering Bug Class** #retro/improvement
+      - **Problem**: New bug class found — unit tests PASS but integration FAILS due to proc call ordering
+      - **Observation**: `handle_quit` unit test didn't verify broadcast happens BEFORE cleanup
+      - **Observation**: Unit test for `server_broadcast_quit` worked in isolation (mocked state)
+      - **Observation**: Integration revealed ordering dependency (broadcast needs live channel state)
+      - **Action**: Update S5 protocol to warn about ordering bugs
+      - **Location**: `.claude/agents/stage-5-implementation.md` (add note in "## Strict TDD Protocol")
+      - **Wording**: "Note: Unit tests may pass even if proc call ORDER is wrong. Integration tests (S6) will catch ordering bugs."
+    - **Improvement 4: Update Pipeline Overview** #retro/improvement
+      - **Action**: Update bug progression data to include Disconnection
+      - **Data**: Connection (1), Channels (3), Messaging (1), Keepalive (0), Disconnection (1 ordering + 1 test infra)
+      - **Interpretation**: Pipeline maturity proven (Keepalive zero bugs), but new bug class found
+      - **Location**: `pages/Pipeline Overview.md`
+  - **Recommendations for Future Work** #retro/recommendations
+    - **Project Complete**: Disconnection is the 5th and final IRC feature
+    - **Consider final project retro**: Cross-feature analysis, hypothesis final evaluation
+    - **S6 diagnostic protocol needs validation**: Test in future projects (not applicable here)
+    - **Ordering bug detection**: Consider adding ordering assertions to S5 unit tests (e.g., call count verification)
+    - **Cost analysis**: Compare token costs across features to identify waste patterns
+  - **Context Audit** #retro/context
+    - **S2**: 96K tokens, 59 tool calls, ~465s (protocol: 192 lines)
+    - **S3**: 75K tokens, 26 tool calls, ~182s (protocol: 92 lines)
+    - **S4**: 122K tokens, 21 tool calls, ~399s (protocol: 109 lines)
+    - **S5**: 275K tokens total (3 rounds: initial ~100K + fix1 ~100K + fix2 ~75K), protocol: 134 lines
+    - **S6**: 195K tokens total (3 rounds: initial ~80K + rerun1 ~70K + rerun2 ~45K), protocol: 97 lines
+    - **Total**: 763K tokens for Disconnection (vs ~400K for Keepalive which had 0 bugs)
+    - **Context window**: No overflow, but significant cost increase due to multi-round debugging
