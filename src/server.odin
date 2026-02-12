@@ -214,53 +214,6 @@ server_register_nickname :: proc(server: ^Server, client: ^Client, nickname: str
 	return true
 }
 
-// server_find_client_by_nickname looks up a client by their nickname
-// Returns (client, true) if found, (nil, false) if not found
-server_find_client_by_nickname :: proc(server: ^Server, nickname: string) -> (^Client, bool) {
-	sync.mutex_lock(&server.clients_mutex)
-	defer sync.mutex_unlock(&server.clients_mutex)
-
-	client, found := server.nicknames[nickname]
-	return client, found
-}
-
-@(test)
-test_server_find_client_by_nickname_found :: proc(t: ^testing.T) {
-	// Test: find client by registered nickname
-	server: Server
-	server.nicknames = make(map[string]^Client)
-	defer {
-		for key in server.nicknames {
-			delete(key)
-		}
-		delete(server.nicknames)
-	}
-
-	client: Client
-	client.nickname = "alice"
-
-	// Register nickname
-	server.nicknames[strings.clone("alice")] = &client
-
-	// Find client
-	found_client, ok := server_find_client_by_nickname(&server, "alice")
-	testing.expect(t, ok, "Should find registered nickname")
-	testing.expect(t, found_client == &client, "Should return correct client pointer")
-}
-
-@(test)
-test_server_find_client_by_nickname_not_found :: proc(t: ^testing.T) {
-	// Test: find non-existent nickname
-	server: Server
-	server.nicknames = make(map[string]^Client)
-	defer delete(server.nicknames)
-
-	// Try to find non-existent nickname
-	found_client, ok := server_find_client_by_nickname(&server, "nonexistent")
-	testing.expect(t, !ok, "Should not find non-existent nickname")
-	testing.expect(t, found_client == nil, "Should return nil for not found")
-}
-
 @(test)
 test_server_register_nickname :: proc(t: ^testing.T) {
 	server: Server
@@ -605,7 +558,10 @@ server_broadcast_quit :: proc(server: ^Server, client: ^Client, reason: string) 
 	defer delete(unique_peers)
 
 	// Lock mutex to safely access client.channels and server.channels
+	// Hold lock through entire operation (collection + format + send)
 	sync.mutex_lock(&server.clients_mutex)
+	defer sync.mutex_unlock(&server.clients_mutex)
+
 	for channel_name in client.channels {
 		channel, exists := server.channels[channel_name]
 		if !exists {
@@ -619,7 +575,6 @@ server_broadcast_quit :: proc(server: ^Server, client: ^Client, reason: string) 
 			}
 		}
 	}
-	sync.mutex_unlock(&server.clients_mutex)
 
 	// Format QUIT message: :<nick>!<nick>@localhost QUIT :<reason>
 	quit_msg: Message

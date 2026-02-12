@@ -248,8 +248,12 @@ handle_privmsg :: proc(server: ^Server, client: ^Client, message: ^Message) {
 
 		server_broadcast_to_channel(server, target, formatted, client)
 	} else {
-		// User path
-		target_client, found := server_find_client_by_nickname(server, target)
+		// User path - hold lock for entire operation
+		sync.mutex_lock(&server.clients_mutex)
+		defer sync.mutex_unlock(&server.clients_mutex)
+
+		// Direct map lookup instead of server_find_client_by_nickname
+		target_client, found := server.nicknames[target]
 		if !found {
 			send_err_nosuchnick(server, client, target)
 			return
