@@ -1,0 +1,54 @@
+- # Log — Code Quality Review Session
+  tags:: #review, #log, #H1
+  date:: 2026-02-12
+  trigger:: External developer feedback
+  - ## Context
+    - External developer reviewed the Odin IRC server codebase
+    - Feedback (in Russian): "Ретро логи интересные. Код как обычно, куча несостыковок и ненужных конструкций"
+    - Translation: "Retro logs are interesting. Code as usual, lots of gaps and unnecessary constructions"
+    - Task: Produce prioritized audit of all issues found
+  - ## Methodology
+    - Read all 8 Odin source files (~3,300 lines total)
+    - Cross-referenced function definitions against callsites
+    - Checked for memory ownership consistency (clone/free pairs)
+    - Verified mutex discipline across threads
+    - Compared implementation against RFC 1459/2812 requirements
+    - Checked for dead code, unused fields, redundant patterns
+  - ## Files Reviewed
+    - `src/main.odin` — 14 lines — entry point
+    - `src/server.odin` — 849 lines — core server, threading, buffer management
+    - `src/client.odin` — 300 lines — client state, registration FSM
+    - `src/handlers.odin` — 1223 lines — command dispatch, all IRC command handlers
+    - `src/channel.odin` — 135 lines — channel membership
+    - `src/message.odin` — 140 lines — IRC message parsing/formatting
+    - `src/validation.odin` — 150 lines — nickname and channel validation
+    - `src/replies.odin` — 489 lines — numeric reply formatting and sending
+  - ## Findings Summary
+    - ### Gaps and Inconsistencies: 20 issues
+      - See [[Code Review — Gaps and Inconsistencies]]
+      - P0 (Critical): 8 issues — memory leaks, race conditions, missing guards
+      - P1 (High): 6 issues — ownership inconsistency, spec violations, misleading code
+      - P2 (Medium): 6 issues — design gaps, non-idiomatic patterns
+    - ### Unnecessary Constructions: 15 issues
+      - See [[Code Review — Unnecessary Constructions]]
+      - P0 (Dead code): 5 issues — functions/fields that are never used
+      - P1 (Redundant): 5 issues — placeholder tests, redundant comments, unnecessary abstractions
+      - P2 (Minor): 5 issues — half-built mechanisms, boilerplate, stale artifacts
+  - ## Top 5 Most Impactful Issues
+    - 1. **G1+G3: Nickname memory leak + ghost nicknames** — re-NICK leaks memory AND leaves ghost entries in the nickname registry. A client that changes nickname twice permanently consumes the first two nicknames.
+    - 2. **G5+G6: Race conditions in PRIVMSG and QUIT broadcast** — use-after-free possible under concurrent disconnections. These are crash-causing bugs under load.
+    - 3. **G8: No pre-registration command guard** — unregistered clients can JOIN, PRIVMSG, PART without completing NICK+USER. Protocol violation that could cause nil-pointer panics.
+    - 4. **U1+U2+U5: Dead code accumulation** — 3 functions that are never called, with tests that test nothing. Creates false confidence in test coverage.
+    - 5. **U6: 20 placeholder tests** — inflates the reported 70-test count. Real functional coverage is lower than the numbers suggest.
+  - ## Hypothesis Implications
+    - ### H1 — Idiomatic Odin
+      - Mixed results. The code uses Odin constructs (defer, enums, explicit allocation) but falls into C-like patterns (rawptr casting, manual bubble sort, byte-by-byte loops)
+      - String lifetime management is mostly correct (clone at boundaries) but has several leak paths
+      - The `Client.mutex` field being unused suggests copy-paste from a pattern without understanding
+    - ### H2 — Pipeline Trust
+      - The 20 placeholder tests that assert `true` weaken pipeline trust significantly
+      - Tests exist for the happy path but race conditions (G5, G6) are untested
+      - The dead `validate_user_params` function shows the pipeline can produce code that never integrates
+    - ### H3 — Logseq Traceability
+      - This review demonstrates that external code review + traceability can surface issues the pipeline missed
+      - The pipeline's per-feature focus may have caused cross-cutting concerns (mutex discipline, string lifetime) to fall through cracks
