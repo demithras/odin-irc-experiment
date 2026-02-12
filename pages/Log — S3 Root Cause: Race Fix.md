@@ -1,0 +1,246 @@
+- **Log — S3 Root Cause: Race Fix** #log/detail #stage/3
+  type:: log
+  status:: complete
+  stage:: 3
+  feature:: [[Race Fix]]
+  summary-page:: [[Stage 3 — Root Cause: Race Fix]]
+  - **Mutex Scope Audit**
+    - **server.odin:127-129 — server_handle_client (client registration)**
+      - Shared state accessed: `server.clients[socket]`
+      - Lock duration: lines 127-129 (client insert only)
+      - Escaping pointers: Client pointer stored in map, but no return
+      - Risk assessment: **SAFE** — pointer stored, not returned
+    - **server.odin:184-196 — server_handle_client (client cleanup)**
+      - Shared state accessed: `server.clients`, `server.nicknames`
+      - Lock duration: lines 184-196 (cleanup on disconnect)
+      - Escaping pointers: None — all cleanup happens under lock
+      - Risk assessment: **SAFE** — complete cleanup under lock
+    - **server.odin:204-214 — server_register_nickname**
+      - Shared state accessed: `server.nicknames`
+      - Lock duration: lines 204-214 (entire proc)
+      - Escaping pointers: None — returns bool, not pointer
+      - Risk assessment: **SAFE** — no pointer escape
+    - **server.odin:219-225 — server_find_client_by_nickname**
+      - Shared state accessed: `server.nicknames`
+      - Lock duration: lines 220-221 (map lookup only)
+      - Escaping pointers: **YES** — returns `^Client` pointer at line 224
+      - Risk assessment: **RACE CONDITION (G5)** — pointer used after unlock
+      - Concurrent invalidation: Another thread can call server_unregister_client or handle_client_disconnect between unlock and caller's use
+    - **server.odin:331-346 — server_unregister_client**
+      - Shared state accessed: `server.clients`, `server.nicknames`
+      - Lock duration: lines 333-345 (entire cleanup)
+      - Escaping pointers: None — pure cleanup
+      - Risk assessment: **SAFE** — complete cleanup under lock
+    - **server.odin:351-365 — server_broadcast_to_channel**
+      - Shared state accessed: `server.channels`, iterates `channel.members`
+      - Lock duration: **NONE** — note at line 351 says "Caller must hold clients_mutex"
+      - Escaping pointers: Uses member pointers from channel immediately
+      - Risk assessment: **SAFE IF CALLER HOLDS LOCK** — contract-based safety
+      - Note: All callers checked — handle_privmsg (line 221-249 holds lock), handle_join (line 494-526 holds lock), handle_part (line 539-592 holds lock)
+    - **server.odin:444-485 — server_remove_client_from_channels**
+      - Shared state accessed: `server.channels`, `client.channels`
+      - Lock duration: **NONE** — caller must hold lock (used at server.odin:637, handlers.odin:636, handlers.odin:786)
+      - Escaping pointers: Returns `[dynamic]string` of channel names (cloned)
+      - Risk assessment: **SAFE** — caller holds lock, returned strings are clones
+    - **server.odin:602-638 — server_broadcast_quit**
+      - Shared state accessed: `server.channels`, `client.channels`, iterates `channel.members`
+      - Lock duration: lines 608-622 (peer collection only)
+      - Escaping pointers: **YES** — collects `^Client` pointers in `unique_peers` map, then uses them at lines 635-637 **AFTER unlock at line 622**
+      - Risk assessment: **RACE CONDITION (G6)** — peer pointers can be invalidated between unlock and send
+      - Window: lines 622-637 (15 lines, includes message formatting and iteration)
+      - Concurrent invalidation: Another thread can call handle_quit or handle_client_disconnect on a peer, destroying the peer's Client struct
+    - **handlers.odin:221-249 — handle_privmsg (channel path)**
+      - Shared state accessed: `server.channels`, `channel.members`
+      - Lock duration: lines 221-249 (lookup, validation, broadcast all under lock)
+      - Escaping pointers: None — server_broadcast_to_channel is called under lock
+      - Risk assessment: **SAFE** — all channel ops under lock
+    - **handlers.odin:252-272 — handle_privmsg (user path)**
+      - Shared state accessed: `server.nicknames` (via server_find_client_by_nickname)
+      - Lock duration: **NONE VISIBLE** — relies on server_find_client_by_nickname (which releases lock at line 221)
+      - Escaping pointers: **YES** — receives `target_client` from server_find_client_by_nickname at line 252, uses it at line 271 (19 lines later)
+      - Risk assessment: **RACE CONDITION (G5)** — target_client pointer can be invalidated between lookup and use
+      - Window: lines 252-271 (19 lines, includes validation, message formatting, defer statements)
+    - **handlers.odin:494-527 — handle_join**
+      - Shared state accessed: `server.channels`, `channel.members`, `client.channels`
+      - Lock duration: lines 494-526 (entire channel creation/join/broadcast under lock)
+      - Escaping pointers: None — all ops under lock
+      - Risk assessment: **SAFE** — complete operation under lock
+    - **handlers.odin:539-593 — handle_part**
+      - Shared state accessed: `server.channels`, `channel.members`, `client.channels`
+      - Lock duration: lines 539-592 (entire validation/broadcast/cleanup under lock)
+      - Escaping pointers: None — all ops under lock
+      - Risk assessment: **SAFE** — complete operation under lock
+    - **handlers.odin:621-644 — handle_quit**
+      - Shared state accessed: `server.channels`, `client.channels` (via server_broadcast_quit and server_remove_client_from_channels)
+      - Lock duration: lines 636-643 (only for server_remove_client_from_channels call)
+      - Escaping pointers: None directly, but calls server_broadcast_quit at line 633 which has G6 race
+      - Risk assessment: **INHERITS G6 RACE** — server_broadcast_quit vulnerability
+      - Note: Line 633 server_broadcast_quit is called BEFORE line 637 server_remove_client_from_channels (correct ordering to prevent empty peer list)
+    - **handlers.odin:776-793 — handle_client_disconnect**
+      - Shared state accessed: `server.channels`, `client.channels` (via server_broadcast_quit and server_remove_client_from_channels)
+      - Lock duration: lines 785-792 (only for server_remove_client_from_channels call)
+      - Escaping pointers: None directly, but calls server_broadcast_quit at line 782 which has G6 race
+      - Risk assessment: **INHERITS G6 RACE** — server_broadcast_quit vulnerability
+  - **G5 Trace** #race/g5
+    - **Full execution path: handle_privmsg:252 → server_find_client_by_nickname → client_send:271**
+      - Line 252: `target_client, found := server_find_client_by_nickname(server, target)`
+        - Enters server_find_client_by_nickname (server.odin:219)
+        - Line 220: `sync.mutex_lock(&server.clients_mutex)`
+        - Line 223: `client, found := server.nicknames[nickname]` — pointer retrieved from map
+        - Line 221: `defer sync.mutex_unlock(&server.clients_mutex)` — **UNLOCK HAPPENS HERE**
+        - Line 224: `return client, found` — pointer returned to caller
+      - Lines 253-270: Validation, message formatting, defer statements (all happening **without lock**)
+        - Line 253-256: Error check
+        - Lines 259-269: Message construction with allocations
+      - Line 271: `client_send(target_client, formatted)` — **USE OF ESCAPED POINTER**
+        - Dereferences `target_client` to access `target_client.socket` (client.odin:166)
+        - If target_client was destroyed between line 252 and 271, this is use-after-free
+    - **Concurrent invalidation path**
+      - Thread A: handle_privmsg at line 252, obtains pointer to Client B, continues to line 271
+      - Thread B: Client B disconnects (handle_client_disconnect called)
+        - Line 141: Connection drop detected in read loop
+        - Line 141: `handle_client_disconnect(server, client)` — starts cleanup
+        - Lines 785-792: Locks mutex, calls server_remove_client_from_channels
+        - Lines 184-196: Locks mutex, removes from server.clients and server.nicknames
+        - Line 198: `net.close(socket)` — socket invalidated
+        - Line 124: `defer client_destroy(client)` fires — **Client struct freed**
+      - Thread A: Line 271 in handle_privmsg tries to send to freed Client — **crash or corruption**
+    - **Window of vulnerability**
+      - Duration: 19 lines of code between line 252 (pointer obtained) and line 271 (pointer used)
+      - Operations in window: validation, message formatting (fmt.aprintf, allocations, defers)
+      - Time estimate: microseconds to milliseconds depending on allocation contention
+      - Likelihood: HIGH — disconnect can happen at any time, especially under load or network instability
+  - **G6 Trace** #race/g6
+    - **Full execution path: server_broadcast_quit:608-622 (collect) → :634-637 (send)**
+      - Line 608: `sync.mutex_lock(&server.clients_mutex)` — **LOCK ACQUIRED**
+      - Lines 609-621: Iterate `client.channels` and collect peers into `unique_peers` map
+        - For each channel in client.channels:
+          - Line 610: `channel, exists := server.channels[channel_name]` — lookup channel
+          - Lines 616-619: `for member in channel.members` — collect all members (except quitting client)
+            - Line 618: `unique_peers[member] = true` — **STORE POINTER**
+      - Line 622: `sync.mutex_unlock(&server.clients_mutex)` — **UNLOCK (POINTERS ESCAPE)**
+      - Lines 625-632: Message formatting (fmt.aprintf, message_format) — happens **without lock**
+      - Lines 635-637: Iterate `unique_peers` and send to each — **USE OF ESCAPED POINTERS**
+        - Line 636: `client_send(peer, formatted)` — dereferences peer pointer
+        - If peer was destroyed between line 622 and 636, this is use-after-free
+    - **Concurrent cleanup path**
+      - Thread A: server_broadcast_quit collects peers at lines 616-619, unlocks at 622, continues to line 636
+      - Thread B: Peer P disconnects (handle_client_disconnect called)
+        - Line 141: Peer P's read loop detects disconnect
+        - Line 141: `handle_client_disconnect(server, peer)` — starts cleanup
+        - Line 782: Calls server_broadcast_quit for peer P (recursive QUIT broadcast)
+        - Lines 785-792: Locks mutex, calls server_remove_client_from_channels for peer P
+        - Lines 184-196: Locks mutex in server_handle_client cleanup, removes peer P from maps
+        - Line 124: `defer client_destroy(peer)` fires — **Peer P's Client struct freed**
+      - Thread A: Line 636 in server_broadcast_quit tries to send to freed Peer P — **crash or corruption**
+    - **Window of vulnerability**
+      - Duration: lines 622-637 (15 lines)
+      - Operations in window: message formatting (allocations, string operations, iteration)
+      - Time estimate: microseconds to milliseconds
+      - Likelihood: MEDIUM-HIGH — multiple peers means higher probability at least one disconnects during window
+      - Amplification: More peers in channels → more pointers in `unique_peers` → larger window for each pointer
+  - **Collateral Audit**
+    - **Pattern: "Return pointer after unlock"**
+      - server_find_client_by_nickname (server.odin:219-225) — **G5 CONFIRMED**
+      - Searched for other procs that lock, lookup, unlock, return pointer — **NONE FOUND**
+      - All other nickname/client lookups are either:
+        - Done under lock with immediate use (handle_privmsg channel path line 224)
+        - Done via server_find_client_by_nickname (inherits G5)
+    - **Pattern: "Collect pointers under lock, use after unlock"**
+      - server_broadcast_quit (server.odin:602-638) — **G6 CONFIRMED**
+      - server_broadcast_to_channel (server.odin:348-365) — **SAFE** (caller must hold lock per contract, all callers verified)
+      - Searched for other map iterations that collect pointers — **NONE FOUND**
+    - **Additional issues**
+      - **NONE FOUND** — G5 and G6 are the only instances of these patterns
+    - **Safe patterns confirmed**
+      - server_register_nickname — atomic check-and-insert under lock, no pointer return
+      - server_unregister_client — complete cleanup under single lock acquisition
+      - handle_join, handle_part — entire operation (lookup, modify, broadcast) under lock
+      - server_remove_client_from_channels — returns cloned strings, not pointers
+  - **Fix Recommendations**
+    - **G5 Fix Options**
+      - **Option A: Extend lock scope in caller**
+        - Lock clients_mutex in handle_privmsg before calling server_find_client_by_nickname
+        - Keep lock held through client_send at line 271
+        - Release lock after send completes
+        - Trade-offs:
+          - Pro: Simple, minimal code changes
+          - Con: Holds lock during message formatting (lines 259-269) — increases contention
+          - Con: Holds lock during client_send (network I/O) — can block other clients significantly
+      - **Option B: Refcount or keep-alive mechanism**
+        - Add reference counting to Client struct
+        - server_find_client_by_nickname increments refcount under lock before returning
+        - Caller decrements refcount after use
+        - Client destroy waits for refcount to reach zero
+        - Trade-offs:
+          - Pro: Lock held only during map lookup (minimal contention)
+          - Pro: Allows concurrent sends to different clients
+          - Con: Adds complexity (refcount field, atomic ops, destroy coordination)
+          - Con: Requires auditing all Client pointer uses to ensure refcount discipline
+      - **Option C: Copy-out pattern (clone socket handle)**
+        - server_find_client_by_nickname returns socket handle (int/value type) instead of pointer
+        - Caller uses socket handle directly for send
+        - Trade-offs:
+          - Pro: No pointer lifetime issues
+          - Pro: Minimal lock time
+          - Con: Requires changing client_send signature to accept socket instead of ^Client
+          - Con: Loses access to other Client fields (nickname for logging, etc.)
+          - Con: Socket handle can still become invalid (closed), but at least no use-after-free of Client struct
+      - **Option D: Per-client mutex (fine-grained locking)**
+        - Client struct already has `mutex: sync.Mutex` field (client.odin:26)
+        - Lock both clients_mutex (for map lookup) and target_client.mutex before returning
+        - Caller releases target_client.mutex after send
+        - Trade-offs:
+          - Pro: Allows concurrent operations on different clients
+          - Pro: Prevents client destruction during send
+          - Con: Complex lock ordering — must establish discipline (always clients_mutex before client.mutex to avoid deadlock)
+          - Con: Requires client_destroy to acquire client.mutex before freeing
+          - Con: Caller must remember to unlock (error-prone)
+    - **G6 Fix Options**
+      - **Option A: Hold lock during entire broadcast**
+        - Keep clients_mutex locked from line 608 through line 637 (entire proc)
+        - Message formatting and sends happen under lock
+        - Trade-offs:
+          - Pro: Simple, guaranteed safety
+          - Con: Holds lock during message formatting and multiple client_send calls — HIGH contention
+          - Con: Blocks all other client operations during QUIT broadcast (bad for performance)
+          - Con: Can create deadlock if client_send tries to acquire another lock
+      - **Option B: Clone peer sockets (copy-out pattern)**
+        - Collect socket handles (not ^Client pointers) during lines 616-619
+        - Store in `unique_peers: map[net.TCP_Socket]bool` instead of `map[^Client]bool`
+        - Send directly to sockets after unlock
+        - Trade-offs:
+          - Pro: No pointer lifetime issues
+          - Pro: Lock released after collection (minimal contention)
+          - Con: Socket can still be closed between collection and send (benign failure, not crash)
+          - Con: Loses access to Client fields for logging
+      - **Option C: Refcount peers**
+        - Increment refcount for each peer during collection (lines 616-619)
+        - Decrement after send (lines 635-637)
+        - Trade-offs:
+          - Pro: Safe pointer lifetime
+          - Con: Requires refcount infrastructure (see G5 Option B)
+          - Con: Complex with many peers — must ensure all refcounts are decremented
+      - **Option D: Two-pass with validation**
+        - Pass 1 (under lock): Collect peer pointers
+        - Unlock
+        - Pass 2 (per peer): Re-lock, validate peer still exists in server.clients, send under lock, unlock
+        - Trade-offs:
+          - Pro: Safe — peer existence validated before each send
+          - Con: Locks/unlocks N times for N peers (high lock contention)
+          - Con: Complex — requires re-lookup logic
+          - Con: Peer could disconnect between validation and send (very small window, but still exists)
+    - **Recommended Approach for G5**
+      - **Option B (Refcount)** is most robust long-term, but adds complexity
+      - **Option A (Extend lock scope)** is simplest for MVP, acceptable if client_send is fast
+      - **Pragmatic choice: Option A with TODO for Option B**
+        - Immediate fix: Extend lock in handle_privmsg to cover client_send
+        - Future optimization: Add refcounting if contention becomes issue
+    - **Recommended Approach for G6**
+      - **Option B (Clone sockets)** is cleanest — avoids pointer lifetime issues entirely
+      - Sockets are value types (handles), safe to copy
+      - Socket close between collection and send is benign (send fails, no crash)
+      - **Pragmatic choice: Option B (Clone sockets)**
+        - Change unique_peers to `map[net.TCP_Socket]bool`
+        - Modify send loop to use socket directly
+        - If send fails (closed socket), log and continue to next peer
