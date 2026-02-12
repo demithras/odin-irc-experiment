@@ -1,0 +1,63 @@
+- **Log — S4 Contract: Race Fix** #log/detail #stage/4
+  type:: log
+  status:: complete
+  stage:: 4
+  feature:: [[Race Fix]]
+  summary-page:: [[Stage 4 — Contract: Race Fix]]
+  - **Contract Clauses**
+    - **C1-G5**: handle_privmsg user path — full lock scope #contract/clause
+      - The user-to-user message path in `handle_privmsg` (else branch, ~line 250) must hold `clients_mutex` for the entire operation
+      - Lock scope: BEFORE nickname lookup → AFTER `client_send` completes
+      - Current code has race: `server_find_client_by_nickname` releases lock, then 19 lines later the pointer is used
+      - Fix approach: Add `sync.mutex_lock` / `defer sync.mutex_unlock` around entire user path block
+      - Replace unsafe `server_find_client_by_nickname` call with direct `server.nicknames[target]` lookup
+      - Matches existing pattern from channel path (lines 221-249)
+    - **C2-G5**: server_find_client_by_nickname removal/documentation #contract/clause
+      - Function is UNSAFE: returns `^Client` pointer after releasing mutex
+      - S5 must choose one of two options:
+      - **Option A (preferred)**: Remove function entirely
+        - Only caller is `handle_privmsg` user path
+        - Caller will do direct map lookup under its own lock
+        - Unit tests `test_server_find_client_by_nickname_found` and `test_server_find_client_by_nickname_not_found` must be removed or adapted
+      - **Option B (alternative)**: Keep function, remove internal locking, document as "Caller must hold clients_mutex"
+        - Less safe (easy to misuse in future)
+    - **C3-G6**: server_broadcast_quit full lock scope #contract/clause
+      - `server_broadcast_quit` must hold `clients_mutex` for entire operation
+      - Current code locks at line 608, unlocks at line 622 (collection only)
+      - Lock scope must extend through line 637 (end of send loop)
+      - Fix approach: Move `sync.mutex_unlock` from line 622 to after send loop (or use `defer` at top)
+      - Operations under lock:
+        - Peer collection (lines 610-621) — already under lock
+        - Message formatting (lines 625-632) — now under lock
+        - Send loop (lines 635-637) — now under lock
+      - Performance acceptable: `client_send` is brief socket write, matches existing pattern in `handle_join`/`handle_part`
+    - **C4-General**: No pointer escape invariant #contract/clause
+      - Design rule for all future development
+      - **Invariant**: No proc may return a `^Client` pointer from mutex-protected lookup unless caller is documented as holding mutex
+      - Two valid patterns:
+        - Pattern 1: Complete all pointer operations within lock scope (e.g., `handle_privmsg` channel path)
+        - Pattern 2: Document proc with "Caller must hold clients_mutex" (e.g., `server_broadcast_to_channel`)
+      - This prevents entire class of race conditions
+      - Not a code change — a design principle
+  - **Rationale**
+    - **Why extend-lock-scope over alternatives?**
+      - Alternative 1 (socket cloning): Complex, requires tracking socket lifetime, error-prone
+      - Alternative 2 (refcounting): Complex, requires tracking all references, Odin has no built-in refcounting
+      - Alternative 3 (extend lock scope): Simple, matches existing patterns, proven correct in other handlers
+      - G5 and G6 both use Alternative 3 (extend lock scope)
+    - **Precedent from existing safe patterns**
+      - `handle_join` (lines 147-195): Holds lock for entire operation (lookup → add member → format → broadcast → send)
+      - `handle_part` (lines 197-252): Holds lock for entire operation (lookup → remove member → format → broadcast → send)
+      - `server_broadcast_to_channel` (line 203-220): Documented as "Caller must hold clients_mutex"
+      - G5 fix (handle_privmsg user path) mirrors handle_join/handle_part pattern
+      - G6 fix (server_broadcast_quit) mirrors server_broadcast_to_channel pattern
+    - **Performance considerations**
+      - Mutex held during socket writes (`client_send`)
+      - Each write is brief (send single IRC message, ~100-200 bytes)
+      - MVP server is single-threaded per client, contention is low
+      - Correctness > micro-optimization at this stage
+  - **Implementation Notes**
+    - **G5 fix**: S5 must modify handlers.odin ~lines 250-270
+    - **G6 fix**: S5 must modify server.odin ~lines 608-637
+    - **Testing**: Existing unit tests pass (no new tests needed, race fix is internal)
+    - **Memory**: No new allocations (lock scope extension only)

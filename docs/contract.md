@@ -1528,3 +1528,46 @@ When implementing Odin procs, ensure compliance with:
 
 **Signed**: Stage 4 Agent (Contract Agreement)
 **Date**: 2026-02-11 (Disconnection feature appended)
+
+---
+
+## Race Condition Fix — Mutex Discipline
+
+### Clause C1-G5: handle_privmsg user-to-user path
+
+- `handle_privmsg` user-to-user path (handlers.odin, the `else` branch starting around line 250) MUST hold `clients_mutex` for the ENTIRE operation: nickname lookup + message formatting + `client_send`
+- The lock must be acquired BEFORE the nickname lookup and released AFTER `client_send` completes
+- This matches the pattern already used by the channel path (lines 221-249)
+- Implementation: Add `sync.mutex_lock` / `defer sync.mutex_unlock` around the entire user path block, then do a direct `server.nicknames[target]` lookup instead of calling `server_find_client_by_nickname`
+
+### Clause C2-G5: server_find_client_by_nickname removal or documentation
+
+- `server_find_client_by_nickname` is UNSAFE to call without the caller already holding `clients_mutex`
+- Two options (S5 decides):
+  - **Option A (preferred)**: Remove the function entirely. The only caller (`handle_privmsg`) will do a direct map lookup under its own lock
+  - **Option B**: Keep the function but remove its internal locking, document it as requiring caller to hold mutex
+- If Option A is chosen, the existing unit tests (`test_server_find_client_by_nickname_found`, `test_server_find_client_by_nickname_not_found`) must be removed or adapted
+- If unit tests for the user-to-user PRIVMSG path need to verify nickname lookup, they should test the handle_privmsg behavior directly
+
+### Clause C3-G6: server_broadcast_quit full lock scope
+
+- `server_broadcast_quit` MUST hold `clients_mutex` for the ENTIRE operation: peer collection + message formatting + send loop
+- Current code locks at line 608, unlocks at line 622 (collection only) — this must extend through line 637 (end of send loop)
+- Move `sync.mutex_unlock` from line 622 to after the send loop (or use `defer` at the top)
+- Message formatting (lines 625-632) happens under lock — this is acceptable for correctness (same pattern as handle_join/handle_part)
+- The send loop (lines 635-637) happens under lock — each `client_send` is a socket write, brief enough for MVP
+
+### Clause C4-General: No pointer escape after mutex release
+
+- **Invariant**: No proc may return a `^Client` pointer from a mutex-protected lookup unless the caller is documented as holding the mutex
+- Any new proc that looks up clients/nicknames MUST either:
+  1. Complete all operations on the pointer within the lock scope, OR
+  2. Be documented with "Caller must hold clients_mutex" (like `server_broadcast_to_channel`)
+- This is a **design rule** for future development, not a code change
+
+---
+
+**Contract Status**: ✅ AGREED — Ready for Stage 5 Implementation (Race Fix)
+
+**Signed**: Stage 4 Agent (Contract Agreement)
+**Date**: 2026-02-12 (Race fix appended)
