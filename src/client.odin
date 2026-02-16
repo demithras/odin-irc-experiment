@@ -196,14 +196,16 @@ client_join_channel :: proc(client: ^Client, channel: string) {
 
 // client_leave_channel removes the client from a channel
 client_leave_channel :: proc(client: ^Client, channel: string) {
-	// Free the cloned channel name key before removing from map
+	// C1: Find key, remove from map, THEN free (delete_key hashes/compares keys internally)
+	key_to_free: string
 	for key, value in client.channels {
 		if key == channel {
-			delete(key)
+			key_to_free = key
 			break
 		}
 	}
-	delete_key(&client.channels, channel)
+	delete_key(&client.channels, key_to_free)
+	delete(key_to_free)
 }
 
 @(test)

@@ -184,14 +184,16 @@ server_handle_client :: proc(server: ^Server, socket: net.TCP_Socket) {
 	sync.mutex_lock(&server.clients_mutex)
 	delete_key(&server.clients, socket)
 	if len(client.nickname) > 0 {
-		// Free the cloned nickname key before removing from map
+		// C1: Find key, remove from map, THEN free (delete_key hashes/compares keys internally)
+		key_to_free: string
 		for key, value in server.nicknames {
 			if value == client {
-				delete(key)
+				key_to_free = key
 				break
 			}
 		}
-		delete_key(&server.nicknames, client.nickname)
+		delete_key(&server.nicknames, key_to_free)
+		delete(key_to_free)
 	}
 	sync.mutex_unlock(&server.clients_mutex)
 
@@ -282,18 +284,19 @@ test_server_register_nickname_string_lifetime :: proc(t: ^testing.T) {
 
 // server_unregister_client removes a client from the server
 server_unregister_client :: proc(server: ^Server, client: ^Client) {
-	// Stub - not part of Connection feature
 	sync.mutex_lock(&server.clients_mutex)
 	delete_key(&server.clients, client.socket)
 	if len(client.nickname) > 0 {
-		// Free the cloned nickname key before removing from map
+		// C1: Find key, remove from map, THEN free (delete_key hashes/compares keys internally)
+		key_to_free: string
 		for key, value in server.nicknames {
 			if value == client {
-				delete(key)
+				key_to_free = key
 				break
 			}
 		}
-		delete_key(&server.nicknames, client.nickname)
+		delete_key(&server.nicknames, key_to_free)
+		delete(key_to_free)
 	}
 	sync.mutex_unlock(&server.clients_mutex)
 }

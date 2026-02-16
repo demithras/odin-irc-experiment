@@ -134,3 +134,12 @@
     - **Workaround**: Human selected "Yes, allow all edits during this session (shift+tab)" repeatedly. This session-wide grant persists but must be re-granted each session.
     - **Impact**: Significant friction — defeats the goal of zero human interaction during pipeline execution. Each approval interrupts agent flow and requires human attention.
     - **Evidence for [[H2 — Pipeline Trust]]**: Pipeline is trustworthy in terms of correctness (zero bugs), but not yet autonomous due to platform-level permission friction. `bypassPermissions` mode does not deliver on its promise for file write operations. This is a Claude Code platform constraint, not a pipeline design issue.
+  - **Entry 16** — S6 Orchestrator Direct Fix: Nickname Key Free Ordering #decision/process
+    stage:: 6
+    date:: 2026-02-12
+    bead:: [[irc-slw]]
+    - **Found**: S6 stress test crashed with SIGABRT. Root cause: pre-existing `delete(key)` before `delete_key()` bug in nickname map cleanup — same class as [[irc-udf]] but in 3 different locations missed by the original fix.
+    - **Human decision**: Apply fix directly (orchestrator) instead of routing to S5 for TDD cycle.
+    - **Rationale**: Fix is a trivial 2-line pattern swap matching the validated irc-udf pattern. Pre-existing bug, not introduced by S5 race fixes. Full S5 TDD for this would be pure ceremony.
+    - **Deviation from Entry 12 rule**: Entry 12 says "S6 never fixes Odin code." This is an exception because: (a) the fix pattern is already validated by irc-udf, (b) it's a mechanical pattern swap not a design change, (c) creating a bead → S5 → S6 cycle for 3 lines would cost ~80K tokens for zero insight.
+    - **Evidence for [[H2 — Pipeline Trust]]**: Rules should serve the pipeline, not the other way around. When a fix is trivially correct and the pattern is validated, enforcing full TDD ceremony wastes resources without improving quality.
