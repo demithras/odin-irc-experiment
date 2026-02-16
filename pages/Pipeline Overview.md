@@ -4,11 +4,11 @@
   hypotheses:: [[H1 — Idiomatic Odin]], [[H2 — Pipeline Trust]], [[H3 — Logseq Traceability]]
   - **Hypotheses Under Test**
     - [[H1 — Idiomatic Odin]]: Agentic architecture → good code in unfamiliar language
-      evidence:: **POSITIVE WITH CONSTRAINTS** — Disconnection: Zero string bugs after audit (Part A + Part B clean); new bug class found: ordering bugs (unit tests pass, integration fails); constraint: requires audits for string lifetime AND integration testing for proc call ordering; bug progression: 4 string bugs found before audits, 0 string bugs after audits, 1 ordering bug (Disconnection)
+      evidence:: **POSITIVE WITH CONSTRAINTS** — Race Fix: same bug class (map key free ordering) recurred in 3 locations because irc-udf audit was incomplete; Odin's manual memory management requires project-wide pattern audits after each fix; constraint: audits must grep ALL files, not just changed code
     - [[H2 — Pipeline Trust]]: Full BDD→TDD pipeline → trustable to AI agents
-      evidence:: **VALIDATED FOR CORRECTNESS, FRICTION FOR DIAGNOSIS** — Disconnection: Pipeline converges to correct solution (62/62 PASS eventually) but needed 3 rounds (S5: 275K tokens, S6: 195K tokens vs Keepalive: ~180K total); agents cannot reliably distinguish server bugs from test infrastructure bugs; orchestrator violated protocol (Entry 11) to manually diagnose; bug progression: Connection (1), Channels (3), Messaging (1), Keepalive (0), Disconnection (1 ordering + 1 test infra); conclusion: trustable for correctness, NOT trustable for autonomous diagnosis
+      evidence:: **VALIDATED FOR CORRECTNESS, FRICTION FOR DIAGNOSIS** — Race Fix: S6 stress test correctly caught pre-existing Heisenbug (5x loop protocol essential); but orchestrator had to manually diagnose with LLDB + static analysis (agents couldn't handle Heisenbug masked by ASAN/TSAN); orchestrator applied trivial fix directly (Entry 16) instead of S5 TDD; conclusion: pipeline catches bugs, but complex diagnostics exceed agent capability
     - [[H3 — Logseq Traceability]]: Agents → meaningful Logseq traceability graph
-      evidence:: **POSITIVE — PATTERN HOLDS** — All 6 Disconnection stages produced persistent logs (detail + summary); pattern validated across all 5 features; traceability maintained even during multi-round debugging (S5 had 3 rounds, all logged); all logs in pages/ (Entry 14 migration complete)
+      evidence:: **POSITIVE — PATTERN HOLDS** — Race Fix: full crash investigation documented across 2 sessions; root cause linked back to [[irc-udf]] via wiki links; 10 Logseq pages for S3-S7; all stages traceable
   - **Completed Stages (All Features)**
     - [[Stage 0 — Interview]] #stage/0
       status:: completed

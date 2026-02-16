@@ -121,3 +121,33 @@ If a scenario fails due to missing/broken Odin logic:
 4. **After S5 fix**: S6 re-runs integration tests to verify.
 
 **No pragmatic fixes.** No exceptions. Odin changes require Odin tests first.
+
+## Concurrent Stress Test — REQUIRED for Shared-State Features
+
+For features that involve concurrent access to shared state (channels, client maps, nicknames), S6 MUST include a stress test:
+
+### Standard Stress Test Protocol
+
+1. **5x loop test** (MINIMUM): Run the stress-triggering BDD scenario 5 times consecutively. ALL 5 must pass.
+   ```bash
+   for i in 1 2 3 4 5; do
+       pkill -f './irc-server' 2>/dev/null; sleep 0.3
+       ./irc-server 1>/dev/null 2>/dev/null &
+       sleep 0.5
+       if .venv/bin/python -m pytest <test_path> --real-server -q 2>&1 | grep -q "passed"; then
+           echo "Run $i: PASS"
+       else
+           echo "Run $i: FAIL"
+       fi
+   done
+   pkill -f './irc-server' 2>/dev/null
+   ```
+
+2. **Custom concurrent stress script** (if applicable):
+   - Create `tests/stress_test_<name>.py`
+   - 10+ concurrent clients
+   - Operations that exercise the fixed/new code path
+   - 20+ iterations
+   - Check for: crashes, connection errors, garbled responses
+
+**Rationale**: Single-run passes are unreliable for concurrency bugs. The pre-existing nickname key bug (irc-slw) passed individual runs but crashed 4/5 in a loop. Only the 5x loop protocol detected it.

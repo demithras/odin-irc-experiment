@@ -87,6 +87,26 @@ All human interventions are logged in `pages/Human Decisions.md` (append-only). 
 - Python unit tests: `.venv/bin/python -m pytest tests/unit/ -v`
 - Python integration tests: `.venv/bin/python -m pytest tests/integration/ -v` (requires `dangerouslyDisableSandbox: true`)
 
+## Race Condition Prevention
+
+### Map Key Cleanup Pattern
+When removing a map entry and freeing the key string, ALWAYS:
+```
+delete_key(&map, key)   // FIRST: remove entry (hashes/compares key internally)
+delete(key)             // THEN: free the key string
+```
+NEVER `delete(key)` before `delete_key()` — `delete_key` reads the key during hash lookup. If freed, another thread can reuse that memory → comparison reads garbage → dangling entry → heap corruption. See [[irc-udf]], [[irc-slw]].
+
+### Mutex Discipline
+- Hold `clients_mutex` for the entire collect + format + send operation (no pointer escape after unlock)
+- Never return `^Client` pointers from mutex-protected lookups unless caller holds the mutex
+- Broadcast to peers BEFORE removing from channels (peers collected from channel.members)
+
+### Stress Testing
+- 5x loop minimum for concurrency validation (single-run passes are unreliable)
+- ASAN/TSAN may mask timing-dependent bugs by changing allocation patterns
+- LLDB + `malloc_error_break` for Heisenbugs that sanitizers mask
+
 ## Sandbox Constraints
 
 - Integration tests need `dangerouslyDisableSandbox: true` for network binding

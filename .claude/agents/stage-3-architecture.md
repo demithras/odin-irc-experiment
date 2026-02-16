@@ -82,6 +82,33 @@ Do NOT place files in `logs/` — ALL pages go in `pages/`.
 
 ### 3. Verify artifacts exist before completing
 
+## Concurrency Design — REQUIRED for Shared-State Features
+
+When designing procs that access shared state (maps, channels, client lists), annotate skeleton TODOs with mutex discipline:
+
+```odin
+handle_example :: proc(server: ^Server, client: ^Client, message: ^Message) {
+    // TODO: Lock clients_mutex
+    // TODO: Access server.channels (UNDER LOCK)
+    // TODO: Format message (UNDER LOCK — no pointer escape)
+    // TODO: Send to peers (UNDER LOCK — peers may be freed after unlock)
+    // TODO: Unlock clients_mutex
+    // NOTE: Do NOT return ^Client pointers from locked sections
+}
+```
+
+**Key principles for TODO annotations**:
+1. Mark which operations need mutex protection
+2. Note where lock is acquired and released
+3. Flag any pointer that could escape the lock scope
+4. Note operation ordering constraints (e.g., "broadcast BEFORE channel removal")
+
+**Map key cleanup pattern** (reference in TODOs):
+```
+// TODO: Find key, delete_key FIRST, THEN delete(key)
+// (delete_key hashes/compares keys — key must be valid during call)
+```
+
 ## Odin Conventions
 
 - `core:net` for TCP, `core:thread` for concurrency, `core:sync` for mutexes

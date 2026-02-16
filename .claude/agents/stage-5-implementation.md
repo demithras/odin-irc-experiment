@@ -69,6 +69,34 @@ For every EXISTING proc that the new feature CALLS or INTERACTS WITH:
 
 **Document in TDD log**: "Part B audit: reviewed existing procs [list]. Bugs found: [count] ([list beads if any]) | No bugs found."
 
+## Map Key Cleanup Audit — MANDATORY
+
+Audit ALL map key deletion patterns in new AND existing code.
+
+**The Rule**: When removing an entry from a map by its key AND freeing the key string:
+```
+delete_key(&map, key)   // FIRST: remove entry (hashes/compares key internally)
+delete(key)             // THEN: free the key string
+```
+
+**NEVER**:
+```
+delete(key)             // ❌ Frees key data FIRST
+delete_key(&map, key)   // ❌ Then tries to hash/compare FREED memory
+```
+
+**Why**: `delete_key` internally hashes and compares stored keys during bucket lookup. If the key's string data was already freed, another thread's `malloc()` can reuse that address. The comparison reads garbage → entry stays with dangling pointers → heap corruption.
+
+**Audit checklist** for every proc that removes entries from maps with string keys:
+- [ ] `server.nicknames` cleanup — `delete_key` before `delete(key)`?
+- [ ] `server.channels` cleanup — `delete_key` before `delete(key)`?
+- [ ] `client.channels` cleanup — `delete_key` before `delete(key)`?
+- [ ] Any new maps with string keys — same pattern?
+
+**After fixing ONE instance, grep project-wide**: `grep -n 'delete(key)' src/*.odin` and verify every instance follows the correct order.
+
+**Reference**: [[irc-udf]] (original discovery), [[irc-slw]] (3 missed instances found by S6 stress test)
+
 ---
 
 ## Strict TDD Protocol
