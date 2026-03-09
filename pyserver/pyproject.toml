@@ -1,0 +1,14 @@
+[project]
+name = "irc-server"
+version = "0.1.0"
+description = "Python IRC server with icontract verification"
+requires-python = ">=3.12"
+dependencies = [
+    "icontract>=2.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "hypothesis>=6.0",
+    "pytest>=8.0",
+]

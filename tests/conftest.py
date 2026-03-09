@@ -16,6 +16,12 @@ def pytest_addoption(parser):
         default=False,
         help="Run tests against real Odin IRC server"
     )
+    parser.addoption(
+        "--python-server",
+        action="store_true",
+        default=False,
+        help="Run tests against Python asyncio IRC server"
+    )
 
 
 @pytest.fixture
@@ -44,8 +50,8 @@ def mock_server():
 
 @pytest.fixture
 def server_backend(request):
-    """Server backend abstraction - mock or real based on --real-server flag."""
-    if request.config.getoption("--real-server"):
+    """Server backend abstraction - mock, real Odin, or Python server."""
+    if request.config.getoption("--real-server") or request.config.getoption("--python-server"):
         # Need to ensure irc_server is running
         port = request.getfixturevalue("irc_server")
         from tests.server_backend import RealBackend
@@ -56,21 +62,33 @@ def server_backend(request):
 
 
 @pytest.fixture(scope="function")
-def irc_server():
-    """Start the IRC server binary as a subprocess for integration tests.
+def irc_server(request):
+    """Start the IRC server as a subprocess for integration tests.
+
+    Launches either the Odin binary (--real-server) or the Python asyncio
+    server (--python-server).
 
     Yields the port number where the server is listening.
     """
-    # Path to the server binary
-    server_path = os.path.join(os.path.dirname(__file__), '..', 'irc-server')
-
-    # Start the server process
-    process = subprocess.Popen(
-        [server_path],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True
-    )
+    if request.config.getoption("--python-server"):
+        # Python asyncio server
+        pyserver_python = os.path.join(os.path.dirname(__file__), '..', 'pyserver', '.venv', 'bin', 'python')
+        process = subprocess.Popen(
+            [pyserver_python, '-m', 'irc_server'],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=os.path.join(os.path.dirname(__file__), '..', 'pyserver'),
+        )
+    else:
+        # Odin binary
+        server_path = os.path.join(os.path.dirname(__file__), '..', 'irc-server')
+        process = subprocess.Popen(
+            [server_path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True
+        )
 
     # Wait for server to be ready (port 6667)
     port = 6667
