@@ -11,4 +11,10 @@ dependencies = [
 dev = [
     "hypothesis>=6.0",
     "pytest>=8.0",
+    "mutmut>=3.5",
 ]
+
+[tool.mutmut]
+paths_to_mutate = ["irc_server"]
+tests_dir = ["tests"]
+do_not_mutate = ["irc_server/__main__.py", "irc_server/server.py"]
